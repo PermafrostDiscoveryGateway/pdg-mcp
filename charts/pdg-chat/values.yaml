@@ -46,7 +46,7 @@ librechat:
       ANTHROPIC_API_KEY: user_provided
       GOOGLE_KEY: user_provided
       # Lumen's OpenAI-compatible base URL (ends in /v1). Its key is LUMEN_API_KEY in librechat-credentials-env.
-      LUMEN_BASE_URL: https://<lumen-host>/v1
+      LUMEN_BASE_URL: https://lumen.ncsa.illinois.edu/v1
 
       # Conversation search. Meilisearch rebuilds its index from MongoDB, so it runs without a volume.
       SEARCH: "true"
@@ -79,7 +79,7 @@ librechat:
             apiKey: "${LUMEN_API_KEY}"
             baseURL: "${LUMEN_BASE_URL}"
             models:
-              default: ["<lumen-model>"]
+              default: ["gemma-4-31b-it"]
               fetch: true
             titleConvo: true
             titleModel: "current_model"
@@ -93,6 +93,23 @@ librechat:
             titleConvo: true
             titleModel: "current_model"
             modelDisplayLabel: "Your model"
+
+      modelSpecs:
+        list:
+          # New chats start here: Lumen with the PDG tools already switched on, so users don't have to find the MCP picker.
+          - name: "pdg-assistant"
+            label: "PDG Assistant"
+            description: "Lumen with the PDG Arctic Data Center tools turned on"
+            softDefault: true
+            mcpServers: ["pdg"]
+            conversation_starters:
+              - "Find Arctic Data Center datasets about thermokarst lakes"
+              - "Which datasets measure permafrost temperature in Alaska?"
+              - "Show me the lakes map"
+            preset:
+              endpoint: "Lumen"
+              model: "gemma-4-31b-it"
+              promptPrefix: "You help researchers find and use Arctic data. Use the PDG Arctic Data Center tools to search for datasets, read their metadata and files, and cite them. Don't invent datasets or identifiers; if a search finds nothing, say so."
 
       mcpServers:
         pdg:

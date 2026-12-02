@@ -1,0 +1,17 @@
+# *.localhost names get certificates from Caddy's local CA automatically.
+{
+	# Don't try to install the local CA into the container's trust store; the certs service exports it instead.
+	skip_install_trust
+}
+
+chat.localhost {
+	reverse_proxy librechat:3080
+}
+
+keycloak.localhost {
+	reverse_proxy keycloak:8080
+}
+
+pdg-mcp.localhost {
+	reverse_proxy pdg-mcp:8000
+}

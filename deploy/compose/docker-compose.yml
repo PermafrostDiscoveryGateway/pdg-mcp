@@ -1,0 +1,140 @@
+# Local LibreChat + pdg-mcp stack (issue #30). See deploy/compose/README.md.
+#
+#   ./init-env.sh                                      # once: writes .env with random secrets
+#   docker compose --profile keycloak up -d --build    # with a local Keycloak
+#   docker compose up -d --build                       # against an existing Keycloak (OPENID_ISSUER in .env)
+#
+# Everything is served over HTTPS by Caddy at *.localhost, using Caddy's own local CA:
+#   https://chat.localhost      LibreChat
+#   https://keycloak.localhost  Keycloak (only with --profile keycloak)
+#   https://pdg-mcp.localhost   pdg-mcp (for testing native MCP clients against this stack)
+# LibreChat requires an HTTPS OpenID issuer, which is why TLS is needed even locally.
+
+name: pdg-chat
+
+services:
+  caddy:
+    image: docker.io/library/caddy:2.10.2-alpine
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks:
+      default:
+        # Containers resolve the public hostnames to Caddy too, so browser and server use the same URLs
+        # (and Keycloak's token issuer matches what LibreChat and pdg-mcp expect).
+        aliases: [chat.localhost, keycloak.localhost, pdg-mcp.localhost]
+
+  # Waits for Caddy's local CA, then writes root.crt and a system bundle that includes it to the certs volume.
+  certs:
+    image: docker.io/library/alpine:3.22
+    depends_on: [caddy]
+    volumes:
+      - caddy-data:/caddy:ro
+      - certs:/certs
+    command:
+      - sh
+      - -c
+      - |
+        apk add --no-cache ca-certificates >/dev/null
+        for i in $$(seq 60); do [ -f /caddy/caddy/pki/authorities/local/root.crt ] && break; sleep 1; done
+        cp /caddy/caddy/pki/authorities/local/root.crt /certs/root.crt
+        cat /etc/ssl/certs/ca-certificates.crt /certs/root.crt > /certs/bundle.pem
+        chmod 644 /certs/root.crt /certs/bundle.pem
+        echo "Caddy local CA written to /certs"
+
+  keycloak:
+    profiles: [keycloak]
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: https://keycloak.localhost
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      # Substituted into the realm file on import.
+      LIBRECHAT_CLIENT_SECRET: ${OPENID_CLIENT_SECRET}
+      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD}
+    volumes:
+      - ./keycloak/PDG-realm.json:/opt/keycloak/data/import/PDG-realm.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  mongodb:
+    image: docker.io/library/mongo:8.0.20
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+
+  meilisearch:
+    image: docker.io/getmeili/meilisearch:v1.35.1
+    environment:
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+    volumes:
+      - meili-data:/meili_data
+
+  pdg-mcp:
+    build:
+      context: ../..
+    environment:
+      ARCTICDATA_MCP_AUTH_REALM_URL: ${OPENID_ISSUER}
+      ARCTICDATA_MCP_AUTH_BASE_URL: https://pdg-mcp.localhost
+      ARCTICDATA_MCP_AUTH_REQUIRED_ROLE: mcp-user
+      # Trust Caddy's local CA (for the local Keycloak) as well as the public CAs.
+      SSL_CERT_FILE: /certs/bundle.pem
+    volumes:
+      - certs:/certs:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+        required: false
+
+  librechat:
+    image: registry.librechat.ai/librechat-ai/librechat:v0.8.9
+    env_file: .env
+    environment:
+      DOMAIN_CLIENT: https://chat.localhost
+      DOMAIN_SERVER: https://chat.localhost
+      HOST: 0.0.0.0
+      MONGO_URI: mongodb://root:${MONGO_ROOT_PASSWORD}@mongodb:27017/LibreChat?authSource=admin
+      MEILI_HOST: http://meilisearch:7700
+      # Node adds this CA to its trusted list, for the local Keycloak.
+      NODE_EXTRA_CA_CERTS: /certs/root.crt
+    volumes:
+      - ./librechat.yaml:/app/librechat.yaml:ro
+      - certs:/certs:ro
+      - librechat-images:/app/client/public/images
+      - librechat-uploads:/app/uploads
+      - librechat-logs:/app/logs
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+      mongodb:
+        condition: service_started
+      meilisearch:
+        condition: service_started
+      pdg-mcp:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+        required: false
+
+volumes:
+  caddy-data:
+  certs:
+  mongo-data:
+  meili-data:
+  librechat-images:
+  librechat-uploads:
+  librechat-logs:

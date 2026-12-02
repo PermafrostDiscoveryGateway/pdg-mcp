@@ -1,0 +1,54 @@
+# LibreChat config for the local compose stack.
+# Keep in sync with configYamlContent in charts/pdg-chat/values.yaml. The differences here are the
+# pdg-mcp URL (the compose service instead of the public hostname) and mcpSettings.allowedAddresses for it.
+version: 1.3.17
+cache: true
+
+registration:
+  socialLogins: ["openid"]
+
+interface:
+  mcpServers:
+    use: true
+    create: false
+    share: false
+    public: false
+
+mcpSettings:
+  # Render MCP Apps views (pdg-mcp's lake map and time series).
+  apps: true
+  # LibreChat blocks private addresses by default; the pdg-mcp container is one.
+  allowedAddresses:
+    - "pdg-mcp:8000"
+
+endpoints:
+  custom:
+    - name: "Lumen"
+      apiKey: "user_provided"
+      baseURL: "${LUMEN_BASE_URL}"
+      models:
+        default: ["${LUMEN_DEFAULT_MODEL}"]
+        fetch: true
+      titleConvo: true
+      titleModel: "current_model"
+      modelDisplayLabel: "Lumen"
+    - name: "Your own (OpenAI-compatible)"
+      apiKey: "user_provided"
+      baseURL: "user_provided"
+      models:
+        default: ["gpt-4o-mini"]
+        fetch: true
+      titleConvo: true
+      titleModel: "current_model"
+      modelDisplayLabel: "Your model"
+
+mcpServers:
+  pdg:
+    title: "PDG Arctic Data Center"
+    type: streamable-http
+    url: http://pdg-mcp:8000/mcp
+    # Forward the user's Keycloak token instead of starting pdg-mcp's own OAuth login.
+    requiresOAuth: false
+    headers:
+      Authorization: "Bearer {{LIBRECHAT_OPENID_ACCESS_TOKEN}}"
+    timeout: 120000

@@ -77,6 +77,8 @@ It runs in the `pdg` namespace as the `pdg-chat` release of [`charts/pdg-chat`](
 | MongoDB (`bitnamilegacy/mongodb`, auth on) | `csi-cinder-sc-retain`, 2Gi. Cinder quota is shared across the cluster, so grow it only when needed (the storage class allows expansion). |
 | Meilisearch (conversation search) | none. The index is rebuilt from MongoDB on restart. |
 
+To try the same setup on your own machine first, with an optional local Keycloak, see [`deploy/compose`](../deploy/compose/README.md).
+
 ### Keycloak client (one time)
 
 This is a second client in the **PDG** realm, separate from the public `pdg-mcp` client.

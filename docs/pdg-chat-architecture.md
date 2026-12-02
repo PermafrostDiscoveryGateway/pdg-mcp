@@ -60,8 +60,7 @@ New chats open in the **PDG Assistant** preset: Lumen with the PDG tools already
 | --- | --- | --- |
 | PDG Assistant (model spec) | Lumen shared key | Default for new chats; PDG tools on; carries the PDG system prompt |
 | Lumen | Shared server key, `LUMEN_API_KEY` | All usage billed to that key |
-| OpenAI, Anthropic, Google | Each user's own key | Built-in endpoints, `*_API_KEY=user_provided` |
-| Your own (OpenAI-compatible) | User's own key and base URL | OpenRouter, vLLM, Ollama and similar; must be a public address reachable from the server |
+| OpenAI, Anthropic, Google | Each user's own key | Built-in endpoints, `*_API_KEY=user_provided`; hidden from the picker |
 
 Because `modelSpecs` is set, LibreChat hides every endpoint not listed in `modelSpecs.addedEndpoints`. That list (now `["Lumen"]`) names each endpoint that appears in the model picker.
 

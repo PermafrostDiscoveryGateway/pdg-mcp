@@ -53,7 +53,7 @@ Two layers decide which models users see.
 | --- | --- | --- | --- |
 | Model picker | `modelSpecs.addedEndpoints` in librechat.yaml | `["Lumen"]` | Picker shows PDG Assistant (from `modelSpecs.list`) and Lumen. Other endpoints are hidden but still configured |
 | Server endpoints | `.env` (compose) or `librechat.librechat.configEnv` (chart) | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_KEY` = `user_provided` | Turns the built-in providers on, each with the user's own key |
-| Server endpoints, hard off | `ENDPOINTS` env var | not set (commented out in `.env.example`) | `ENDPOINTS=custom` keeps only the custom endpoints (Lumen, Your own). Others are turned off on the server, not just hidden |
+| Server endpoints, hard off | `ENDPOINTS` env var | not set (commented out in `.env.example`) | `ENDPOINTS=custom` keeps only the custom endpoint (Lumen). Others are turned off on the server, not just hidden |
 
 The endpoints you can list in `addedEndpoints`:
 
@@ -63,12 +63,11 @@ The endpoints you can list in `addedEndpoints`:
 | `openAI` | User's own key | Hidden |
 | `anthropic` | User's own key | Hidden |
 | `google` | User's own key | Hidden |
-| `Your own (OpenAI-compatible)` | User's own key and base URL | Hidden |
 
 To bring back every model, set:
 
 ```yaml
-addedEndpoints: ["Lumen", "openAI", "anthropic", "google", "Your own (OpenAI-compatible)"]
+addedEndpoints: ["Lumen", "openAI", "anthropic", "google"]
 ```
 
 `addedEndpoints` can't read environment variables; LibreChat substitutes `${VAR}` only in fields such as `apiKey` and `baseURL`. Changing the picker therefore means editing librechat.yaml, not `.env`.

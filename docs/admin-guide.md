@@ -125,11 +125,10 @@ To upgrade LibreChat, bump the `librechat` dependency version in `Chart.yaml` an
 
 ### Models
 
-Lumen uses one shared key. Every other provider asks the user for their own key:
+The model picker shows **PDG Assistant** (Lumen with the PDG tools on) and **Lumen**. Both use one shared key, so users don't enter one:
 
 - **Lumen**: the default. The base URL (`LUMEN_BASE_URL`) and key (`LUMEN_API_KEY` in the Secret) are set on the server, so every signed-in user can use it without entering a key. All Lumen usage is billed to that key. To rotate it, update the Secret and run `kubectl --context software-dev -n pdg rollout restart deployment/pdg-chat-librechat`.
-- **Your own (OpenAI-compatible)**: the user enters both the base URL and the key, for example OpenRouter, vLLM or Ollama. LibreChat calls the model from the cluster, so the URL must be reachable from there and must be a public address, because LibreChat blocks private IPs. `http://localhost:11434` won't work.
-- **OpenAI, Anthropic, Google**: the user enters their own key.
+- **OpenAI, Anthropic, Google**: still enabled with each user's own key, but hidden from the picker. To show them, add them to `modelSpecs.addedEndpoints`; see [`librechat-ui-options.md`](librechat-ui-options.md).
 
 Tools only work with models that support tool calling.
 

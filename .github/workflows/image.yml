@@ -10,7 +10,8 @@ env:
 jobs:
   # Lint, tests and chart checks (ci.yml). The image is only built and pushed if they pass.
   # This is the only place ci.yml runs on PRs/pushes: don't add `paths:` filters to this workflow's triggers or
-  # disable it, or CI stops running. The required status checks are "ci / test", "ci / lint" and "ci / chart";
+  # disable it, or CI stops running. The required status checks are "ci / test", "ci / lint", "ci / chart" and
+  # "ci / secrets" (add it in the branch protection settings if it isn't listed there yet);
   # renaming this job changes those names and breaks branch protection.
   ci:
     uses: ./.github/workflows/ci.yml

@@ -110,6 +110,9 @@
     { maxZoom: 19, attribution: "Imagery &copy; Esri" },
   );
   const map = L.map("map", { layers: [esri] }).setView([66.5, -163], 8);
+  // Hosts may lay the frame out hidden or at zero size first (LibreChat does); re-measure when it changes,
+  // or fitBounds computes against a 0x0 map and zooms all the way in.
+  new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById("map"));
   L.control.layers({
     "ESRI World Imagery": esri,
     "Dark Matter (CartoDB)": darkMatter,
@@ -225,7 +228,8 @@
     render();
     status.textContent = `${data.returned} of ${data.numFound} lakes · ${data.drained} drained`;
     const bounds = L.geoJSON({ type: "FeatureCollection", features }).getBounds();
-    map.fitBounds(bounds, { padding: [10, 10] });
+    map.invalidateSize();
+    map.fitBounds(bounds, { padding: [10, 10], maxZoom: 14 });
   };
 
   await app.connect();

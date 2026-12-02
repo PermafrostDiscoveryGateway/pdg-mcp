@@ -41,11 +41,11 @@ librechat:
       # Keep and refresh the Keycloak tokens so {{LIBRECHAT_OPENID_ACCESS_TOKEN}} can be forwarded to pdg-mcp.
       OPENID_REUSE_TOKENS: "true"
 
-      # No server-side model keys: built-in providers ask each user for their own key.
+      # Built-in providers ask each user for their own key. Lumen uses our shared key (see configYamlContent).
       OPENAI_API_KEY: user_provided
       ANTHROPIC_API_KEY: user_provided
       GOOGLE_KEY: user_provided
-      # Lumen's OpenAI-compatible base URL (ends in /v1). Keys are handed out to selected users outside LibreChat.
+      # Lumen's OpenAI-compatible base URL (ends in /v1). Its key is LUMEN_API_KEY in librechat-credentials-env.
       LUMEN_BASE_URL: https://<lumen-host>/v1
 
       # Conversation search. Meilisearch rebuilds its index from MongoDB, so it runs without a volume.
@@ -75,7 +75,8 @@ librechat:
       endpoints:
         custom:
           - name: "Lumen"
-            apiKey: "user_provided"
+            # Shared server-side key: LUMEN_API_KEY in the librechat-credentials-env Secret.
+            apiKey: "${LUMEN_API_KEY}"
             baseURL: "${LUMEN_BASE_URL}"
             models:
               default: ["<lumen-model>"]

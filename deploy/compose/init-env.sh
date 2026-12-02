@@ -24,5 +24,5 @@ sed \
   .env.example > .env
 chmod 600 .env
 
-echo "Wrote .env. Set LUMEN_BASE_URL and LUMEN_DEFAULT_MODEL in it before starting."
+echo "Wrote .env. Set LUMEN_BASE_URL, LUMEN_DEFAULT_MODEL and LUMEN_API_KEY in it before starting."
 echo "Local Keycloak logins (alice has mcp-user, bob doesn't) use TEST_USER_PASSWORD from .env."

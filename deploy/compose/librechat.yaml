@@ -24,7 +24,8 @@ mcpSettings:
 endpoints:
   custom:
     - name: "Lumen"
-      apiKey: "user_provided"
+      # Shared server-side key from .env; users don't enter one.
+      apiKey: "${LUMEN_API_KEY}"
       baseURL: "${LUMEN_BASE_URL}"
       models:
         default: ["${LUMEN_DEFAULT_MODEL}"]

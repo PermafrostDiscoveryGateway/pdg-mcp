@@ -16,7 +16,7 @@ Also in the stack: MongoDB, Meilisearch (conversation search), and Caddy, which 
 ./init-env.sh
 ```
 
-This writes `.env` with random secrets. Then set `LUMEN_BASE_URL` (ending in `/v1`) and `LUMEN_DEFAULT_MODEL` in `.env`.
+This writes `.env` with random secrets. Then set `LUMEN_BASE_URL` (ending in `/v1`), `LUMEN_DEFAULT_MODEL` and `LUMEN_API_KEY` in `.env`.
 
 With a local Keycloak:
 
@@ -34,7 +34,7 @@ docker compose up -d --build
 
 1. Open https://chat.localhost in Chrome or Firefox. Safari may not resolve `*.localhost` names. The browser warns about the certificate the first time you visit each host; to avoid that, trust Caddy's CA (see below).
 2. Click **Sign in with PDG**. With the local Keycloak, sign in as `alice` (has `mcp-user`) with `TEST_USER_PASSWORD` from `.env`. `bob` has no role and should be rejected.
-3. Pick **Lumen** in the model menu and paste your Lumen key when asked. Any other endpoint works the same way with its own key.
+3. Pick **Lumen** in the model menu. It uses `LUMEN_API_KEY` from `.env`, so there's no key to enter. The other endpoints ask for your own key.
 4. Turn on the **pdg** MCP server under the chat input and ask, for example, "Find Arctic Data Center datasets about thermokarst lakes."
 
 The Keycloak admin console is at https://keycloak.localhost/admin (user `admin`, password `KEYCLOAK_ADMIN_PASSWORD` in `.env`).

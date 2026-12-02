@@ -94,6 +94,7 @@ All secrets go in one Secret, `librechat-credentials-env`, which LibreChat, Mong
 
 ```bash
 read -rs "KC_SECRET?librechat client secret: "; echo
+read -rs "LUMEN_KEY?Lumen API key: "; echo
 kubectl --context software-dev -n pdg create secret generic librechat-credentials-env \
   --from-literal=CREDS_KEY=$(openssl rand -hex 32) \
   --from-literal=CREDS_IV=$(openssl rand -hex 16) \
@@ -102,6 +103,7 @@ kubectl --context software-dev -n pdg create secret generic librechat-credential
   --from-literal=MEILI_MASTER_KEY=$(openssl rand -hex 32) \
   --from-literal=OPENID_SESSION_SECRET=$(openssl rand -hex 32) \
   --from-literal=OPENID_CLIENT_SECRET="$KC_SECRET" \
+  --from-literal=LUMEN_API_KEY="$LUMEN_KEY" \
   --from-literal=mongodb-root-password=$(openssl rand -hex 24)
 ```
 
@@ -123,9 +125,9 @@ To upgrade LibreChat, bump the `librechat` dependency version in `Chart.yaml` an
 
 ### Models
 
-There are no server-side model keys. Every provider asks the user for their own key:
+Lumen uses one shared key. Every other provider asks the user for their own key:
 
-- **Lumen**: the base URL is fixed (`LUMEN_BASE_URL`). We give Lumen keys only to selected users, outside LibreChat.
+- **Lumen**: the default. The base URL (`LUMEN_BASE_URL`) and key (`LUMEN_API_KEY` in the Secret) are set on the server, so every signed-in user can use it without entering a key. All Lumen usage is billed to that key. To rotate it, update the Secret and run `kubectl --context software-dev -n pdg rollout restart deployment/pdg-chat-librechat`.
 - **Your own (OpenAI-compatible)**: the user enters both the base URL and the key, for example OpenRouter, vLLM or Ollama. LibreChat calls the model from the cluster, so the URL must be reachable from there and must be a public address, because LibreChat blocks private IPs. `http://localhost:11434` won't work.
 - **OpenAI, Anthropic, Google**: the user enters their own key.
 

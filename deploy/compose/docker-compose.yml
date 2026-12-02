@@ -57,9 +57,10 @@ services:
       KC_HEALTH_ENABLED: "true"
       # Substituted into the realm file on import.
       LIBRECHAT_CLIENT_SECRET: ${OPENID_CLIENT_SECRET}
-      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD}
     volumes:
       - ./keycloak/PDG-realm.json:/opt/keycloak/data/import/PDG-realm.json:ro
+      # Registered users and role grants. The realm file is only imported while this is empty.
+      - keycloak-data:/opt/keycloak/data
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
       interval: 5s
@@ -133,6 +134,7 @@ services:
 volumes:
   caddy-data:
   certs:
+  keycloak-data:
   mongo-data:
   meili-data:
   librechat-images:

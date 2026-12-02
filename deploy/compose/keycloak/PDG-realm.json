@@ -1,12 +1,15 @@
 {
   "realm": "PDG",
   "enabled": true,
-  "registrationAllowed": false,
+  "registrationAllowed": true,
   "loginWithEmailAllowed": true,
   "sslRequired": "external",
   "roles": {
     "realm": [
-      { "name": "mcp-user", "description": "Approved to use pdg-mcp and the hosted chat" }
+      {
+        "name": "mcp-user",
+        "description": "Granted by an admin to approve a registered user for pdg-mcp and the hosted chat"
+      }
     ]
   },
   "clients": [
@@ -21,13 +24,26 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "redirectUris": ["https://chat.localhost/oauth/openid/callback"],
-      "webOrigins": ["+"],
+      "redirectUris": [
+        "https://chat.localhost/oauth/openid/callback"
+      ],
+      "webOrigins": [
+        "+"
+      ],
       "attributes": {
         "post.logout.redirect.uris": "https://chat.localhost/*"
       },
-      "defaultClientScopes": ["basic", "web-origins", "acr", "roles", "profile", "email"],
-      "optionalClientScopes": ["offline_access"]
+      "defaultClientScopes": [
+        "basic",
+        "web-origins",
+        "acr",
+        "roles",
+        "profile",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ]
     },
     {
       "clientId": "pdg-mcp",
@@ -43,34 +59,25 @@
         "https://claude.ai/api/mcp/auth_callback",
         "https://claude.com/api/mcp/auth_callback"
       ],
-      "webOrigins": ["+"],
+      "webOrigins": [
+        "+"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256"
       },
-      "defaultClientScopes": ["basic", "web-origins", "acr", "roles", "profile", "email"],
-      "optionalClientScopes": ["offline_access"]
+      "defaultClientScopes": [
+        "basic",
+        "web-origins",
+        "acr",
+        "roles",
+        "profile",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ]
     }
   ],
-  "users": [
-    {
-      "username": "alice",
-      "email": "alice@example.org",
-      "firstName": "Alice",
-      "lastName": "Approved",
-      "emailVerified": true,
-      "enabled": true,
-      "credentials": [{ "type": "password", "value": "${TEST_USER_PASSWORD}", "temporary": false }],
-      "realmRoles": ["default-roles-pdg", "mcp-user"]
-    },
-    {
-      "username": "bob",
-      "email": "bob@example.org",
-      "firstName": "Bob",
-      "lastName": "Unapproved",
-      "emailVerified": true,
-      "enabled": true,
-      "credentials": [{ "type": "password", "value": "${TEST_USER_PASSWORD}", "temporary": false }],
-      "realmRoles": ["default-roles-pdg"]
-    }
-  ]
+  "verifyEmail": false,
+  "resetPasswordAllowed": false
 }

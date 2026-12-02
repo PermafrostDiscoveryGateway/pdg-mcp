@@ -33,11 +33,12 @@ docker compose up -d --build
 ## Use
 
 1. Open https://chat.localhost in Chrome or Firefox. Safari may not resolve `*.localhost` names. The browser warns about the certificate the first time you visit each host; to avoid that, trust Caddy's CA (see below).
-2. Click **Sign in with PDG**. With the local Keycloak, sign in as `alice` (has `mcp-user`) with `TEST_USER_PASSWORD` from `.env`. `bob` has no role and should be rejected.
-3. Pick **Lumen** in the model menu. It uses `LUMEN_API_KEY` from `.env`, so there's no key to enter. The other endpoints ask for your own key.
-4. Turn on the **pdg** MCP server under the chat input and ask, for example, "Find Arctic Data Center datasets about thermokarst lakes."
-
-The Keycloak admin console is at https://keycloak.localhost/admin (user `admin`, password `KEYCLOAK_ADMIN_PASSWORD` in `.env`).
+2. Click **Sign in with PDG**, then **Register** on the Keycloak page and create an account. You're sent back to the chat's login page with an error: new accounts can't sign in until an admin approves them.
+3. Approve the account, the same way as on software-dev (see the admin guide):
+   1. Open https://keycloak.localhost/admin and sign in as `admin` with `KEYCLOAK_ADMIN_PASSWORD` from `.env`.
+   2. Switch to the **PDG** realm, open **Users**, and pick the account.
+   3. **Role mapping → Assign role**, filter by realm roles, and assign `mcp-user`.
+4. Sign in again. New chats start in the **PDG Assistant** preset: Lumen, using `LUMEN_API_KEY` from `.env`, with the PDG tools already on. Ask, for example, "Find Arctic Data Center datasets about thermokarst lakes." Other models in the menu ask for your own key.
 
 ### Trust Caddy's CA (optional)
 
@@ -61,7 +62,13 @@ Remove it later from **Keychain Access → System** ("Caddy Local Authority").
 | Stop | `docker compose --profile keycloak down` |
 | Stop and delete all data | `docker compose --profile keycloak down -v` |
 
-The Keycloak realm is imported from `keycloak/PDG-realm.json` only when it doesn't exist yet. After editing that file, run `down -v` to start over.
+Keycloak keeps registered accounts and role grants in the `keycloak-data` volume, so they survive restarts. The realm settings and clients come from `keycloak/PDG-realm.json`, which is imported only while that volume is empty. After editing the file, reset Keycloak, which deletes every account in it, and then restart LibreChat and pdg-mcp so they pick up its new signing keys:
+
+```bash
+docker compose --profile keycloak rm -sf keycloak && docker volume rm pdg-chat_keycloak-data && docker compose --profile keycloak up -d keycloak && docker compose restart librechat pdg-mcp
+```
+
+LibreChat keeps sessions in memory, so everyone has to sign in again after LibreChat restarts.
 
 ## Differences from the Helm chart
 

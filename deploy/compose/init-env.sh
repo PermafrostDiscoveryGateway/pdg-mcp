@@ -14,7 +14,6 @@ sed \
   -e "s/^OPENID_CLIENT_SECRET=$/OPENID_CLIENT_SECRET=$(hex 24)/" \
   -e "s/^OPENID_SESSION_SECRET=$/OPENID_SESSION_SECRET=$(hex 32)/" \
   -e "s/^KEYCLOAK_ADMIN_PASSWORD=$/KEYCLOAK_ADMIN_PASSWORD=$(hex 12)/" \
-  -e "s/^TEST_USER_PASSWORD=$/TEST_USER_PASSWORD=$(hex 8)/" \
   -e "s/^CREDS_KEY=$/CREDS_KEY=$(hex 32)/" \
   -e "s/^CREDS_IV=$/CREDS_IV=$(hex 16)/" \
   -e "s/^JWT_SECRET=$/JWT_SECRET=$(hex 32)/" \
@@ -25,4 +24,4 @@ sed \
 chmod 600 .env
 
 echo "Wrote .env. Set LUMEN_BASE_URL, LUMEN_DEFAULT_MODEL and LUMEN_API_KEY in it before starting."
-echo "Local Keycloak logins (alice has mcp-user, bob doesn't) use TEST_USER_PASSWORD from .env."
+echo "With the local Keycloak, register at https://chat.localhost, then approve yourself in https://keycloak.localhost/admin (see README.md)."

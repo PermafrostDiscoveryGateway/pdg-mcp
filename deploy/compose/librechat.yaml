@@ -21,6 +21,10 @@ mcpSettings:
   allowedAddresses:
     - "pdg-mcp:8000"
 
+# MCP App views run in a sandbox page on a separate hostname; LibreChat won't render them from the chat's own origin.
+mcpAppSandbox:
+  url: https://sandbox.chat.localhost/api/mcp/sandbox
+
 endpoints:
   custom:
     - name: "Lumen"
@@ -44,6 +48,8 @@ endpoints:
       modelDisplayLabel: "Your model"
 
 modelSpecs:
+  # Also list the plain endpoints in the model picker; with modelSpecs set, LibreChat hides them otherwise.
+  addedEndpoints: ["Lumen", "openAI", "anthropic", "google", "Your own (OpenAI-compatible)"]
   list:
     # New chats start here: Lumen with the PDG tools already switched on, so users don't have to find the MCP picker.
     - name: "pdg-assistant"

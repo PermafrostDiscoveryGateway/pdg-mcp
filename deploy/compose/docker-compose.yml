@@ -24,7 +24,7 @@ services:
       default:
         # Containers resolve the public hostnames to Caddy too, so browser and server use the same URLs
         # (and Keycloak's token issuer matches what LibreChat and pdg-mcp expect).
-        aliases: [chat.localhost, keycloak.localhost, pdg-mcp.localhost]
+        aliases: [chat.localhost, sandbox.chat.localhost, keycloak.localhost, pdg-mcp.localhost]
 
   # Waits for Caddy's local CA, then writes root.crt and a system bundle that includes it to the certs volume.
   certs:
@@ -108,6 +108,8 @@ services:
       DOMAIN_CLIENT: https://chat.localhost
       DOMAIN_SERVER: https://chat.localhost
       HOST: 0.0.0.0
+      # Only the chat may embed the MCP App sandbox page (served at sandbox.chat.localhost).
+      MCP_SANDBOX_FRAME_ANCESTORS: https://chat.localhost
       MONGO_URI: mongodb://root:${MONGO_ROOT_PASSWORD}@mongodb:27017/LibreChat?authSource=admin
       MEILI_HOST: http://meilisearch:7700
       # Node adds this CA to its trusted list, for the local Keycloak.

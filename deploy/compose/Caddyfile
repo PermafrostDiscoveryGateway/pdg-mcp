@@ -8,6 +8,11 @@ chat.localhost {
 	reverse_proxy librechat:3080
 }
 
+# LibreChat serves MCP App views from a second hostname so their scripts can't reach the chat's session.
+sandbox.chat.localhost {
+	reverse_proxy librechat:3080
+}
+
 keycloak.localhost {
 	reverse_proxy keycloak:8080
 }

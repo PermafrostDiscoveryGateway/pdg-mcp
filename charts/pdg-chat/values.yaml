@@ -30,6 +30,9 @@ librechat:
       ALLOW_SOCIAL_LOGIN: "true"
       ALLOW_SOCIAL_REGISTRATION: "true"
 
+      # Only the chat may embed the MCP App sandbox page (served from pdg-chat-sandbox, see ingress.hosts).
+      MCP_SANDBOX_FRAME_ANCESTORS: https://pdg-chat.software-dev.ncsa.illinois.edu
+
       OPENID_ISSUER: https://keycloak.software-dev.ncsa.illinois.edu/realms/PDG
       OPENID_CLIENT_ID: librechat
       OPENID_SCOPE: openid profile email
@@ -72,6 +75,10 @@ librechat:
         # Render MCP Apps views (pdg-mcp's lake map and time series).
         apps: true
 
+      # MCP App views run in a sandbox page on a separate hostname; LibreChat won't render them from the chat's own origin.
+      mcpAppSandbox:
+        url: https://pdg-chat-sandbox.software-dev.ncsa.illinois.edu/api/mcp/sandbox
+
       endpoints:
         custom:
           - name: "Lumen"
@@ -95,6 +102,8 @@ librechat:
             modelDisplayLabel: "Your model"
 
       modelSpecs:
+        # Also list the plain endpoints in the model picker; with modelSpecs set, LibreChat hides them otherwise.
+        addedEndpoints: ["Lumen", "openAI", "anthropic", "google", "Your own (OpenAI-compatible)"]
         list:
           # New chats start here: Lumen with the PDG tools already switched on, so users don't have to find the MCP picker.
           - name: "pdg-assistant"
@@ -141,6 +150,11 @@ librechat:
       traefik.ingress.kubernetes.io/router.middlewares: redirect-web-to-443@internal
     hosts:
       - host: pdg-chat.software-dev.ncsa.illinois.edu
+        paths:
+          - path: /
+            pathType: Prefix
+      # MCP App sandbox: same LibreChat, separate origin. Needs its own DNS record pointing at Traefik.
+      - host: pdg-chat-sandbox.software-dev.ncsa.illinois.edu
         paths:
           - path: /
             pathType: Prefix

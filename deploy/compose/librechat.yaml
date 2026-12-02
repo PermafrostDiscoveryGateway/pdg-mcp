@@ -8,11 +8,35 @@ registration:
   socialLogins: ["openid"]
 
 interface:
+  # Minimal PDG UI: the picker, the PDG tools, and plain chat. See docs/librechat-ui-options.md for every switch.
+  modelSelect: true
   mcpServers:
     use: true
     create: false
     share: false
     public: false
+  agents: false
+  skills: false
+  prompts: false
+  memories: false
+  runCode: false
+  webSearch: false
+  fileSearch: false
+  fileCitations: false
+  # Object form: a bare false stops the scheduler but leaves the UI permission on.
+  schedules:
+    use: false
+    create: false
+  remoteAgents:
+    use: false
+  marketplace:
+    use: false
+  parameters: false
+  presets: false
+  multiConvo: false
+  contextUsage: false
+  contextCost: false
+  mascot: false
 
 mcpSettings:
   # Render MCP Apps views (pdg-mcp's lake map and time series).
@@ -49,7 +73,9 @@ endpoints:
 
 modelSpecs:
   # Also list the plain endpoints in the model picker; with modelSpecs set, LibreChat hides them otherwise.
-  addedEndpoints: ["Lumen", "openAI", "anthropic", "google", "Your own (OpenAI-compatible)"]
+  # Endpoints shown next to PDG Assistant. The others stay configured (endpoints, .env); list them here to show them again,
+  # e.g. ["Lumen", "openAI", "anthropic", "google", "Your own (OpenAI-compatible)"].
+  addedEndpoints: ["Lumen"]
   list:
     # New chats start here: Lumen with the PDG tools already switched on, so users don't have to find the MCP picker.
     - name: "pdg-assistant"

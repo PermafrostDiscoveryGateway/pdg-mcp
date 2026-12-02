@@ -54,7 +54,7 @@ If audience checking is ever turned on, the `librechat` client needs an audience
 
 ## Models
 
-New chats open in the **PDG Assistant** preset: Lumen with the PDG tools already on and a system prompt telling the model to use them and not invent datasets. Every other model is a normal LibreChat endpoint.
+New chats open in the **PDG Assistant** preset: Lumen with the PDG tools already on and a system prompt telling the model to use them and not invent datasets. Every other model is a normal LibreChat endpoint. The picker currently shows only PDG Assistant and Lumen; the rest are configured but hidden. Every switch is listed in [`librechat-ui-options.md`](librechat-ui-options.md).
 
 | Endpoint | Key | Notes |
 | --- | --- | --- |
@@ -63,11 +63,11 @@ New chats open in the **PDG Assistant** preset: Lumen with the PDG tools already
 | OpenAI, Anthropic, Google | Each user's own key | Built-in endpoints, `*_API_KEY=user_provided` |
 | Your own (OpenAI-compatible) | User's own key and base URL | OpenRouter, vLLM, Ollama and similar; must be a public address reachable from the server |
 
-Because `modelSpecs` is set, LibreChat hides every endpoint not listed in `modelSpecs.addedEndpoints`. That list must name each endpoint that should appear in the model picker.
+Because `modelSpecs` is set, LibreChat hides every endpoint not listed in `modelSpecs.addedEndpoints`. That list (now `["Lumen"]`) names each endpoint that appears in the model picker.
 
 Outside PDG Assistant, users turn the tools on per chat: tick **PDG Arctic Data Center** in the MCP dropdown under the message box. The model must support tool calling. The PDG system prompt only comes with the preset.
 
-The ⊕ button beside the model name opens a side-by-side comparison of two models. It is easy to click by accident; `interface.multiConvo: false` hides it.
+Agents, skills, prompts, memories, code runner, web search, the ⊕ model comparison and other LibreChat features are switched off under `interface:`. See [`librechat-ui-options.md`](librechat-ui-options.md).
 
 ## Interactive views and the sandbox host
 
@@ -111,7 +111,8 @@ Key settings:
 | `mcpSettings.apps` | librechat.yaml | `true`: render interactive views |
 | `mcpAppSandbox.url` | librechat.yaml | `https://<sandbox host>/api/mcp/sandbox` |
 | `MCP_SANDBOX_FRAME_ANCESTORS` | LibreChat env | The chat's URL |
-| `modelSpecs.addedEndpoints` | librechat.yaml | Every endpoint to show next to PDG Assistant |
+| `modelSpecs.addedEndpoints` | librechat.yaml | Endpoints to show next to PDG Assistant; currently `["Lumen"]` |
+| `interface.*` | librechat.yaml | Feature switches; see [`librechat-ui-options.md`](librechat-ui-options.md) |
 | `ARCTICDATA_MCP_AUTH_*` | pdg-mcp env | `REALM_URL`, `BASE_URL`, `REQUIRED_ROLE=mcp-user`, `AUDIENCE` empty |
 
 `CREDS_KEY` and `CREDS_IV` encrypt the model keys users save. Changing either makes every user re-enter their keys.
@@ -137,7 +138,7 @@ Key settings:
 1. Publish a new pdg-mcp image (CI) and roll it out with the `pdg-mcp` chart; this carries view changes such as the map fix.
 2. `helm dependency build charts/pdg-chat`
 3. `helm --kube-context software-dev -n pdg upgrade --install pdg-chat charts/pdg-chat`
-4. Check: the model picker lists every endpoint, `show_lakes` draws imagery and lakes, and a user without `mcp-user` can't sign in.
+4. Check: the model picker lists PDG Assistant and Lumen, `show_lakes` draws imagery and lakes, and a user without `mcp-user` can't sign in.
 
 **Gotchas:**
 

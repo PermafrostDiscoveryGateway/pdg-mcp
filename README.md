@@ -17,6 +17,10 @@ cp config.example.toml config.toml   # then set [auth] realm_url
 uv run arcticdata-mcp                 # serves http://127.0.0.1:8000/mcp
 ```
 
+On macOS 14 or older, `uv.lock` has no prebuilt netCDF4/rasterio wheels (only `macosx_15_0`), so `uv sync` builds
+netCDF4 from source and fails without the netCDF C headers. Install them first (`brew install netcdf hdf5`) or run
+the Docker image instead.
+
 Connect Claude Code:
 
 ```bash
@@ -69,7 +73,7 @@ See [config.example.toml](config.example.toml). Any key can be overridden with
 | `profile.sample_blocks` / `sample_block_pixels` | `16` / `65536` | Rasters in `scan="sample"` mode: blocks read, spread over the image, and the pixels each window is grown to |
 | `profile.max_full_pixels` | `25000000` | Raster pixels (times bands) read in `scan="full"` mode; bigger rasters are sampled |
 | `profile.sample_values` | `20000` | Values read per NetCDF variable in `scan="sample"` mode, half from its start and half from its end |
-| `profile.max_full_values` | `50000000` | NetCDF values read in total in `scan="full"` mode; the rest are sampled |
+| `profile.max_full_values` | `5000000` | NetCDF values read in total in `scan="full"` mode; the rest are sampled |
 | `profile.timeout` | `120` | Seconds a raster, NetCDF or Parquet profile may take |
 | `ratelimit.max_concurrent` | `6` | Global cap on in-flight requests to ADC (0 = unlimited) |
 | `ratelimit.queue_timeout` | `30` | Seconds to wait for a free slot before failing |

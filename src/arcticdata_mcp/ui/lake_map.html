@@ -298,8 +298,13 @@
     // Fit the first result, then draw it for that view. The moveend the fit fires is not a reload; later moves
     // reload through lakes_in_view.
     fitting = true;
-    map.fitBounds(L.geoJSON({ type: "FeatureCollection", features: first }).getBounds(),
-      { padding: [10, 10], maxZoom: 12, animate: false }); // fires moveend synchronously
+    const boundsOf = (fs) => L.geoJSON({ type: "FeatureCollection", features: fs }).getBounds();
+    let fit = boundsOf(first);
+    // Lakes on both sides of 180 degrees (a box with west > east): fit them across the antimeridian instead.
+    const across = boundsOf(first.map((f) => (L.geoJSON(f).getBounds().getEast() < 0
+      ? { ...f, geometry: { ...f.geometry, coordinates: shift(f.geometry.coordinates, 360) } } : f)));
+    if (across.getEast() - across.getWest() < fit.getEast() - fit.getWest()) fit = across;
+    map.fitBounds(fit, { padding: [10, 10], maxZoom: 12, animate: false }); // fires moveend synchronously
     fitting = false;
     draw(data);
     // The fit may have zoomed in past the point/polygon switch: load this view's polygons.

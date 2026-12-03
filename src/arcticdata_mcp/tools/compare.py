@@ -265,6 +265,9 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                             row["rows_profiled"] = profile["rows_profiled"]
                         results[key].append(profile)
             file_rows[key].append(row)
+        for e in queue[cfg.max_files :]:  # selected but over the cap: list them so every selected file has a row
+            row = {"pid": e["pid"], "entity": e.get("name") or e.get("file"), "status": "skipped: max_files reached"}
+            file_rows[owner[id(e)]].append(row)
         statuses = [r["status"] for rows in file_rows.values() for r in rows]
         if "skipped: time budget used" in statuses:
             notes.append(f"The {cfg.budget:.0f}-second budget ran out before every selected file was profiled.")

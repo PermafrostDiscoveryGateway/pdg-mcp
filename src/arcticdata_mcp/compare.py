@@ -547,6 +547,7 @@ COMMON_MISSING_CODES = {-9, -99, -999, -9999, -99999, -999.9, -99.9, -9.99, -999
 def _numeric_checks(a: dict[str, Any], f: dict[str, Any], add) -> None:
     name, lo, hi = a["name"], _num(f.get("min")), _num(f.get("max"))
     ntype = a.get("number_type")
+    codes = {x for m in a.get("missing_values", []) if (x := _num(m.get("code"))) is not None}
     if ntype in ("integer", "whole", "natural") and f["type"] == "float" and not f.get("whole_numbers"):
         add(
             "number_type_mismatch",
@@ -557,7 +558,7 @@ def _numeric_checks(a: dict[str, Any], f: dict[str, Any], add) -> None:
             data={"type": "float", "min": lo, "max": hi},
             edit=edit("set", attr_path(name, "measurementScale/*/numericDomain/numberType"), "real"),
         )
-    if ntype in ("whole", "natural") and lo is not None and lo < (1 if ntype == "natural" else 0):
+    if ntype in ("whole", "natural") and lo is not None and lo < (1 if ntype == "natural" else 0) and lo not in codes:
         hint = " (a common missing-value code)" if lo in COMMON_MISSING_CODES else ""
         add(
             "outside_declared_bounds",
@@ -569,7 +570,6 @@ def _numeric_checks(a: dict[str, Any], f: dict[str, Any], add) -> None:
         )
     bounds = a.get("bounds") or {}
     bmin, bmax = _num(bounds.get("minimum")), _num(bounds.get("maximum"))
-    codes = {x for m in a.get("missing_values", []) if (x := _num(m.get("code"))) is not None}
     below = bmin is not None and lo is not None and lo < bmin and lo not in codes
     above = bmax is not None and hi is not None and hi > bmax and hi not in codes
     if below or above:

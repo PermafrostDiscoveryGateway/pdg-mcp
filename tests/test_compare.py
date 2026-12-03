@@ -244,6 +244,14 @@ def test_a_common_missing_code_below_a_natural_range_is_called_out():
     assert found[0]["kind"] == "outside_declared_bounds" and "missing-value code" in found[0]["message"]
 
 
+def test_a_documented_missing_code_below_a_natural_range_is_not_a_finding():
+    found = run(
+        attrs({"name": "stems", "number_type": "natural", "missing_values": [{"code": "-7777"}]}),
+        facts({"name": "stems", "type": "integer", "min": -7777, "max": 40}),
+    )
+    assert "outside_declared_bounds" not in kinds(found)
+
+
 def test_columns_that_disagree_on_type_between_files_are_a_warning():
     merged = compare.merge_facts([facts({"name": "h", "type": "float"}), facts({"name": "h", "type": "string"})])
     found = run(attrs({"name": "h"}), merged, n_files=2)
@@ -670,6 +678,9 @@ async def test_compare_caps_the_total_number_of_files(client, mock_api, settings
     mock_dataset(mock_api, n_files=5)
     sc = (await client.call_tool("compare_eml_vs_data", {"pid": META, "files_per_schema": "all"})).structured_content
     assert sc["summary"]["files_profiled"] == 2 and any("at most 2" in n for n in sc["notes"])
+    assert sc["summary"]["files_skipped"] == 3
+    rows = sc["groups"][0]["files"]
+    assert len(rows) == 5 and sum(r["status"] == "skipped: max_files reached" for r in rows) == 3
 
 
 async def test_compare_stops_starting_files_when_the_budget_is_gone(client, mock_api, settings):

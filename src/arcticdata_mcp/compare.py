@@ -680,7 +680,7 @@ def _missing_check(a: dict[str, Any], f: dict[str, Any], sentinels: list[str], a
                 ),
             )
     for fill in f.get("fill_values", []):
-        if (x := _num(fill)) is not None and x not in code_nums:
+        if (x := _num(fill)) is not None and not any(math.isclose(x, c, rel_tol=1e-6) for c in code_nums):
             add(
                 "undocumented_missing_value",
                 "warning",

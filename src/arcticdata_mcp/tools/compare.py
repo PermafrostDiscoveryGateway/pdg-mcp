@@ -205,14 +205,6 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                     f"Unknown schema_id '{schema_id}'. This document has: {', '.join(doc.schemas) or 'none'}."
                 )
             groups = {schema_id: groups[schema_id]}
-        if only_pid:
-            groups = {
-                k: {**g, "entities": [e for e in g["entities"] if e["pid"] == only_pid]} for k, g in groups.items()
-            }
-            groups = {k: g for k, g in groups.items() if g["entities"]}
-            if not groups:
-                raise ToolError(f"The EML of '{meta_pid}' has no entity whose URL points at '{only_pid}'.")
-
         if any(e["pid"] is None for g in groups.values() for e in g["entities"]):
             by_name = await package_files(meta_pid, resource_maps)
             for g in groups.values():
@@ -222,6 +214,14 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
                             if name and len(by_name.get(name, [])) == 1:
                                 e["pid"] = by_name[name][0]
                                 break
+
+        if only_pid:
+            groups = {
+                k: {**g, "entities": [e for e in g["entities"] if e["pid"] == only_pid]} for k, g in groups.items()
+            }
+            groups = {k: g for k, g in groups.items() if g["entities"]}
+            if not groups:
+                raise ToolError(f"The EML of '{meta_pid}' has no entity whose URL or file name points at '{only_pid}'.")
 
         picked: dict[str, list[dict[str, Any]]] = {}
         for key, g in groups.items():

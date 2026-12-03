@@ -5,7 +5,9 @@ import json
 import duckdb
 import pytest
 from fastmcp import Client
+from fastmcp.apps.config import UI_EXTENSION_ID
 from fastmcp.exceptions import ToolError
+from mcp.client.extension import advertise
 
 from arcticdata_mcp import waterdata
 from arcticdata_mcp.config import Settings
@@ -163,7 +165,7 @@ def test_explicit_zoom_overrides_the_bbox(data):
 async def test_lakes_in_view_is_app_only_and_returns_the_map_payload(parquet_dir):
     settings = Settings()
     settings.water.data_dir = str(parquet_dir)
-    async with Client(create_server(settings, require_auth=False)) as c:
+    async with Client(create_server(settings, require_auth=False), extensions=[advertise(UI_EXTENSION_ID)]) as c:
         tools = {t.name: t for t in await c.list_tools()}
         assert tools["lakes_in_view"].meta["ui"]["visibility"] == ["app"]
         assert "resourceUri" not in tools["lakes_in_view"].meta["ui"]

@@ -5,7 +5,9 @@ import httpx
 import pytest
 from conftest import MN
 from fastmcp import Client
+from fastmcp.apps.config import UI_EXTENSION_ID
 from fastmcp.exceptions import ToolError
+from mcp.client.extension import advertise
 
 from arcticdata_mcp.server import create_server
 from arcticdata_mcp.waterdata import JsonWaterData
@@ -24,7 +26,7 @@ def solr_json(docs, num=None, **extra):
 
 async def test_lists_all_tools(client):
     names = {t.name for t in await client.list_tools()}
-    assert len(names) == 30  # main's 29 visible tools plus lakes_in_view
+    assert len(names) == 29  # lakes_in_view is app-only, so a client without MCP Apps doesn't see it
     assert {
         "search_datasets",
         "download_file",
@@ -43,8 +45,19 @@ async def test_low_level_tools_hidden_unless_enabled(settings, mock_api):
     settings.tools.exclude_tags = []
     async with Client(create_server(settings, require_auth=False)) as c:
         names = {t.name for t in await c.list_tools()}
-    assert len(names) == 40  # main's 39 tools plus lakes_in_view
+    assert len(names) == 39  # lakes_in_view is app-only, so a client without MCP Apps doesn't see it
     assert {"ping", "list_objects", "get_checksum"} <= names
+
+
+async def test_app_only_tools_are_listed_only_for_mcp_apps_clients(settings, mock_api):
+    view = {"north": 66.6, "south": 66.5, "east": -164.0, "west": -164.2, "zoom": 10}
+    async with Client(create_server(settings, require_auth=False)) as c:
+        assert "lakes_in_view" not in {t.name for t in await c.list_tools()}
+        assert (await c.call_tool("lakes_in_view", view)).structured_content["numFound"] > 0  # still callable by name
+    apps_client = Client(create_server(settings, require_auth=False), extensions=[advertise(UI_EXTENSION_ID)])
+    async with apps_client as c:
+        names = {t.name for t in await c.list_tools()}
+    assert "lakes_in_view" in names and len(names) == 30
 
 
 async def test_search_datasets_keyword_builds_query(client, mock_api):

@@ -157,7 +157,10 @@ def _profile(src: rasterio.DatasetReader, limits: ProfileSettings, scan: str) ->
         notes.append("The file's blocks are too large to sample cheaply, so band statistics were skipped.")
     else:
         wins, total_windows = _windows(src, limits, full)
+        deadline = time.monotonic() + limits.timeout  # the caller's timeout can't stop this thread, so stop here
         for win in wins:
+            if time.monotonic() > deadline:
+                raise ToolError(f"Profiling took longer than {limits.timeout:.0f} seconds; try scan='sample'.")
             data = src.read(indexes, window=win, masked=True)
             for band_stats, band in zip(stats, data):
                 band_stats.add(band)

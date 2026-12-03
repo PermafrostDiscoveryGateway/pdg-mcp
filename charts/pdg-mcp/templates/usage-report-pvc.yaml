@@ -19,7 +19,7 @@ spec:
   {{- if .Values.report.persistence.pv.enabled }}
   # Static binding to the PersistentVolume in usage-report-pv.yaml: no storage class, bound by name.
   storageClassName: ""
-  volumeName: {{ include "pdg-mcp.usageClaimName" . }}
+  volumeName: {{ .Release.Namespace }}-{{ include "pdg-mcp.usageClaimName" . }}
   {{- else if .Values.report.persistence.storageClassName }}
   storageClassName: {{ .Values.report.persistence.storageClassName }}
   {{- end }}

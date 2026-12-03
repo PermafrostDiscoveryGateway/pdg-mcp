@@ -917,6 +917,17 @@ def compare_coverage(eml_cov: dict[str, Any], extents: list[dict[str, Any]], tol
     out: list[dict[str, Any]] = []
     boxes = _boxes(eml_cov)
     placed = [(e["file"], _data_bbox(e["spatial"])) for e in extents if e.get("spatial")]
+    if wrapped := [name for name, b in placed if not b]:
+        out.append(
+            finding(
+                "coverage_unchecked",
+                "info",
+                "high",
+                f"{len(wrapped)} file(s) have longitudes that cross the antimeridian, so their extent was not "
+                "compared with the EML bounding boxes.",
+                files=wrapped[:5],
+            )
+        )
     placed = [(name, b) for name, b in placed if b]
     if placed and not boxes:
         union = {

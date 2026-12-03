@@ -569,8 +569,9 @@ def _numeric_checks(a: dict[str, Any], f: dict[str, Any], add) -> None:
         )
     bounds = a.get("bounds") or {}
     bmin, bmax = _num(bounds.get("minimum")), _num(bounds.get("maximum"))
-    below = bmin is not None and lo is not None and lo < bmin
-    above = bmax is not None and hi is not None and hi > bmax
+    codes = {x for m in a.get("missing_values", []) if (x := _num(m.get("code"))) is not None}
+    below = bmin is not None and lo is not None and lo < bmin and lo not in codes
+    above = bmax is not None and hi is not None and hi > bmax and hi not in codes
     if below or above:
         add(
             "outside_declared_bounds",

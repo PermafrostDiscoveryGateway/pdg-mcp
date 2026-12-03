@@ -490,7 +490,7 @@ def _compare_pair(
     scale, dtype = a.get("scale"), f["type"]
     expected = {"ratio": "numeric", "interval": "numeric", "dateTime": "datetime"}.get(scale)
     numeric = dtype in ("integer", "float")
-    year_only = bool(a.get("date_format")) and (eml_shape(a["date_format"]) or "") == "dddd"
+    year_only = bool(a.get("date_format")) and re.fullmatch(r"d+", eml_shape(a["date_format"]) or "") is not None
     if expected == "numeric" and not numeric:
         add(
             "type_mismatch",

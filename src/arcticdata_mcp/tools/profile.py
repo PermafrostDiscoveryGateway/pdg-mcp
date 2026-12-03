@@ -93,7 +93,10 @@ async def profile_object(
     limit = limits.sample_bytes if scan == "sample" else limits.max_full_bytes
     with tempfile.TemporaryDirectory(prefix="adc-profile-") as tmp:
         path = Path(tmp) / "data"
-        read, cut = await fetch_to_file(client, url, path, limit)
+        try:
+            read, cut = await asyncio.wait_for(fetch_to_file(client, url, path, limit), limits.timeout)
+        except TimeoutError as exc:
+            raise ToolError(f"Downloading the file took longer than {limits.timeout:.0f} seconds.") from exc
         if cut:
             profiling.trim_partial_line(path)
         report = await asyncio.to_thread(profiling.profile_delimited, path, limits, header_rows)

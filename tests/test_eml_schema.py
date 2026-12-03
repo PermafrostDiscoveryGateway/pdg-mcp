@@ -88,6 +88,53 @@ def test_removing_handling_names_the_element(monkeypatch):
     assert "dataset/purpose" in found and not explained("dataset/purpose")
 
 
+def test_shared_types_are_filled_in_under_the_dataset():
+    """The root's citation/software/protocol resources don't claim the types the dataset shares with them."""
+    for version in VERSIONS:
+        paths = value_paths(schema_document(version))
+        assert not [p for p in paths if p.split("/")[0] in eml.OTHER_RESOURCES and "/" in p], version
+        assert any(p.startswith("dataset/") and p.endswith("/article/journal") for p in paths), version
+        assert "dataset/methods/methodStep/software/implementation/distribution" in paths, version
+
+
+def test_dropping_a_dataset_citation_is_caught(monkeypatch):
+    monkeypatch.setattr(eml, "LITERATURE", {k: v for k, v in eml.LITERATURE.items() if k != "reference_publications"})
+    found = missing_paths(schema_document("2.2.0"))
+    assert "dataset/referencePublication/article/journal" in found
+    assert not explained("dataset/referencePublication/article/journal")
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_citation_ids_reach_a_section(version):
+    """**/@id is on eml.IGNORED, but citation ids are kept: Markdown prose cites them as [@id]."""
+    xml = schema_document(version)
+    paths = value_paths(xml)
+    cited = {
+        p: v
+        for p, v in paths.items()
+        if p.rpartition("/")[0].rpartition("/")[2] in eml.CITATION_TAGS and p.endswith("/@id")
+    }
+    assert cited
+    found = missing_paths(xml)
+    assert not [p for p in cited if p in found], found
+
+
+def test_followed_coverage_references_are_explained():
+    cov = (
+        '<coverage id="c1"><geographicCoverage id="g1"><geographicDescription>Lake</geographicDescription>'
+        "</geographicCoverage></coverage>"
+    )
+    xml = (
+        '<eml:eml xmlns:eml="https://eml.ecoinformatics.org/eml-2.2.0"><dataset><title>T</title>'
+        f"{cov}<coverage><references>c1</references></coverage>"
+        "<coverage><geographicCoverage><references>g1</references></geographicCoverage></coverage>"
+        "</dataset></eml:eml>"
+    )
+    found = missing_paths(xml)
+    assert "dataset/coverage/references" in found and "dataset/coverage/geographicCoverage/references" in found
+    assert all(explained(p) for p in found), found
+
+
 def test_matches():
     assert matches("access", "access/allow/principal")
     assert matches("**/@id", "dataset/creator/@id") and matches("**/@id", "@id")

@@ -83,6 +83,9 @@ IGNORED = {
     "attached to the attributes that use them",
     "dataset/references": "a dataset that only points at another document's dataset; nothing to read in it",
     "dataset/*/attributeList/references": "followed: the attribute list it points at is returned in its place",
+    "dataset/coverage/references": "followed: the coverage it points at is returned in its place",
+    "dataset/coverage/*/references": "followed: the geographic, temporal or taxonomic coverage it points at is "
+    "returned in its place",
 }
 # Parts of the schema that should reach a section but don't yet, as "path": "what is missing". Unlike IGNORED,
 # each of these is a gap to close. The schema test fails when one is fixed, so the entry gets removed.
@@ -91,6 +94,8 @@ KNOWN_GAPS: dict[str, str] = {}
 OTHER_RESOURCES = ("citation", "software", "protocol")
 # XML attributes that identify an element rather than describe it; they differ in every copy of a schema.
 IDENTITY_ATTRS = ("id", "system", "scope")
+# Citation elements (EML CitationType) keep their id: Markdown prose cites them by it, as [@id] (EML 2.2).
+CITATION_TAGS = ("citation", "referencePublication", "usageCitation")
 PEOPLE = {
     "creator": "creators",
     "contact": "contacts",
@@ -536,6 +541,8 @@ class EMLDocument:
             if kids and (_mixed(el) or all(_local(c.tag) in _PROSE for c in kids)):
                 return prose(el, seen)
         node: dict[str, Any] = {_local(k): v for k, v in el.attrib.items() if _local(k) not in IDENTITY_ATTRS}
+        if _local(el.tag) in CITATION_TAGS and el.get("id"):
+            node = {"id": el.get("id"), **node}
         if missing:
             node["unresolved_reference"] = missing
         for child in el:

@@ -570,6 +570,26 @@ def test_coverage_keeps_polygons_taxon_ids_and_references():
     assert not d.unresolved
 
 
+def test_literature_keeps_citation_ids_for_markdown_keys():
+    d = load(
+        one_table(
+            extra="<abstract><markdown>As in [@paper1; @ref2; @use3].</markdown></abstract>"
+            '<referencePublication id="ref2"><title>Data paper</title></referencePublication>'
+            '<usageCitation id="use3"><title>Used here</title></usageCitation>'
+            '<literatureCited><citation id="paper1"><title>Old paper</title></citation>'
+            "<citation><references>ref2</references></citation></literatureCited>"
+        )
+    )
+    lit = {item["type"]: item["citation"] for item in d.literature()}
+    assert lit["reference_publications"] == {"id": "ref2", "title": "Data paper"}
+    assert lit["usage_citations"] == {"id": "use3", "title": "Used here"}
+    # A citation that references another is returned as that one, with its key.
+    assert lit["literature_cited"]["citation"] == [
+        {"id": "paper1", "title": "Old paper"},
+        {"id": "ref2", "title": "Data paper"},
+    ]
+
+
 def polygon(n_points, base=0):
     points = "".join(
         f"<gRingPoint><gRingLatitude>{70 + i / 1000}</gRingLatitude><gRingLongitude>{-150 + base}</gRingLongitude>"

@@ -76,6 +76,10 @@ class _DocumentBuilder:
     rather than copying whole. Every other element of that type gets a single value as its text, so each
     element path still carries a value that must reach some section. (Expanding every occurrence instead
     makes the document grow without useful bound: citations hold coverage, methods hold datasets, and so on.)
+
+    The root's other resources (eml.OTHER_RESOURCES: citation, software, protocol) get a single value too. No
+    section reads them, and expanding them first would fill in the types they share with the dataset there,
+    leaving the dataset's own citations, software and protocols with a placeholder that hides what they lose.
     """
 
     def __init__(self, schema: _Schema) -> None:
@@ -83,12 +87,14 @@ class _DocumentBuilder:
         self.counter = itertools.count(1)
         self.expanded: set[int] = set()
         self.queue: deque[tuple[Any, dict[str, str], Any]] = deque()
+        self.root: Any = None
 
     def value(self) -> str:
         # "zq12x" cannot occur inside "zq123x" or any other value, so a substring match is exact.
         return f"zq{next(self.counter)}x"
 
     def build(self, decl: Any, nsmap: dict[str, str], root: Any) -> None:
+        self.root = root
         self.fill(decl, nsmap, root)
         while self.queue:
             ct, ns, el = self.queue.popleft()
@@ -101,6 +107,9 @@ class _DocumentBuilder:
                 return
             decl, nsmap = found
         el = StdET.SubElement(parent, decl.get("name"))
+        if parent is self.root and decl.get("name") in eml.OTHER_RESOURCES:
+            el.text = self.value()
+            return
         self.fill(decl, nsmap, el)
 
     def fill(self, decl: Any, nsmap: dict[str, str], el: Any) -> None:

@@ -472,6 +472,8 @@ def _compare_pair(
             data=f["name"],
             edit=edit("set", attr_path(name, "attributeName"), f["name"]),
         )
+        if not close:  # a guessed pairing: comparing its values would report another column's problems
+            return out
     elif how == "normalised name" and name != f["name"]:
         add(
             "name_mismatch",

@@ -60,8 +60,12 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
+          load: true
           push: ${{ steps.push.outputs.enabled == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Catches missing system libraries (e.g. libexpat for rasterio) that only show up when the server is imported.
+      - name: Smoke test the image
+        run: docker run --rm "${{ fromJSON(steps.meta.outputs.json).tags[0] }}" python -c "import arcticdata_mcp.server"

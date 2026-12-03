@@ -94,9 +94,11 @@ def test_static_pv_is_retained_reserved_and_bound_by_name():
     pv = out.split("kind: PersistentVolume\n")[1].split("\n---")[0]
     assert "persistentVolumeReclaimPolicy: Retain" in pv
     assert "server: nfs.example.org" in pv and "path: /exports/usage" in pv
+    # PVs are cluster-scoped, so the PV's name carries the namespace; claimRef names the namespaced claim.
+    assert "name: pdg-pdg-usage" in pv
     assert "claimRef:" in pv and "namespace: pdg" in pv and "name: pdg-usage" in pv
     claim = out.split("kind: PersistentVolumeClaim")[1].split("\n---")[0]
-    assert 'storageClassName: ""' in claim and "volumeName: pdg-usage" in claim
+    assert 'storageClassName: ""' in claim and "volumeName: pdg-pdg-usage" in claim
 
 
 def test_static_pv_without_a_source_is_refused():

@@ -181,13 +181,16 @@ class DataONEClient:
         attempt = 0
         endpoint = self.endpoint_label(url)
         started = time.perf_counter()
+        responded = False  # True once the current attempt's response is recorded
         try:
             while True:
                 async with self.limiter.slot():
                     started = time.perf_counter()
+                    responded = False
                     async with self._http.stream("GET", url) as resp:
                         retry = self.limiter.should_retry(resp, attempt)
                         self._record(endpoint, "GET", resp.status_code, started, retried=retry)
+                        responded = True
                         if retry:
                             await resp.aread()
                             delay = self.limiter.delay(attempt, resp)
@@ -201,5 +204,6 @@ class DataONEClient:
                 await asyncio.sleep(delay)
                 attempt += 1
         except httpx.HTTPError as exc:
-            self._record(endpoint, "GET", None, started, error=type(exc).__name__)
+            if not responded:  # a body-read failure belongs to an attempt already counted with its status
+                self._record(endpoint, "GET", None, started, error=type(exc).__name__)
             raise ToolError(f"Request to {url} failed: {exc}") from exc

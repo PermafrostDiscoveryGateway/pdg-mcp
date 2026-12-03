@@ -8,6 +8,7 @@ from conftest import MN
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
+from arcticdata_mcp.client import DataONEClient
 from arcticdata_mcp.config import ObservabilitySettings, load_settings
 from arcticdata_mcp.metrics import Metrics, start_metrics_server
 from arcticdata_mcp.server import create_server
@@ -82,6 +83,27 @@ async def test_transport_failure_uses_error_status(settings, mock_api, metrics):
         with pytest.raises(ToolError):
             await c.call_tool("search_datasets", {"query": "x", "rows": 0})
     assert sample(metrics, "pdg_mcp_adc_requests_total", endpoint="query", method="GET", status="error") == 1
+
+
+async def test_body_read_failure_is_not_counted_twice(settings, metrics):
+    """A stream whose body fails after the status was recorded counts once, with that status."""
+
+    class FailingBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"partial"
+            raise httpx.ReadError("connection dropped")
+
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, stream=FailingBody()))
+    client = DataONEClient(settings, transport=transport, metrics=metrics)
+    try:
+        with pytest.raises(ToolError, match="failed"):
+            async with client.stream(f"{MN}/object/x") as resp:
+                async for _ in resp.aiter_bytes():
+                    pass
+    finally:
+        await client.aclose()
+    assert sample(metrics, "pdg_mcp_adc_requests_total", endpoint="object", method="GET", status="200") == 1
+    assert sample(metrics, "pdg_mcp_adc_requests_total", endpoint="object", method="GET", status="error") == 0
 
 
 async def test_rate_limit_rejections(settings, mock_api, metrics):

@@ -283,7 +283,9 @@
     if (a?.only_drained) hideStable.checked = true;
     onlyWithTimeseries = !!a?.only_with_timeseries;
     if (a && a.north != null && a.south != null && a.east != null && a.west != null) {
-      L.rectangle([[a.south, a.west], [a.north, a.east]], { color: "#fff", dashArray: "4", weight: 1, fill: false })
+      // west > east crosses 180 degrees: draw the box eastward across it, not the long way round.
+      const east = a.west > a.east ? a.east + 360 : a.east;
+      L.rectangle([[a.south, a.west], [a.north, east]], { color: "#fff", dashArray: "4", weight: 1, fill: false })
         .addTo(bboxLayer);
     }
   };

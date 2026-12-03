@@ -189,7 +189,8 @@ class Metrics:
     def observe_tool_call(self, tool: str, status: str, seconds: float) -> None:
         tool = self.tool_label(tool)  # enforce the bound here too, whatever the caller passes
         self.tool_calls.labels(tool, status).inc()
-        self.tool_duration.labels(tool).observe(seconds)
+        if status not in ("rate_limited", "not_found", "invalid_arguments"):  # rejected before the tool ran
+            self.tool_duration.labels(tool).observe(seconds)
         if status == "rate_limited":
             self.rate_limit_rejections.inc()
 

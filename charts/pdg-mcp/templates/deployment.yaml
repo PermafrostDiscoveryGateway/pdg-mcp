@@ -21,8 +21,7 @@ spec:
         {{- end }}
       {{- end }}
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: pdg-mcp
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
@@ -34,7 +33,7 @@ spec:
             - name: ARCTICDATA_MCP_SERVER_HOST
               value: 0.0.0.0
             - name: ARCTICDATA_MCP_AUTH_REALM_URL
-              value: {{ .Values.auth.realmUrl | quote }}
+              value: {{ include "pdg-mcp.realmUrl" . | quote }}
             - name: ARCTICDATA_MCP_AUTH_BASE_URL
               value: "https://{{ .Values.host }}"
             - name: ARCTICDATA_MCP_AUTH_AUDIENCE

@@ -64,3 +64,9 @@ Then set `imagePullSecrets: [ncsa-hub]` in the chart values. To rotate the crede
 ### Rate limits
 
 The per-user and global limits are set through `extraEnv` in the chart values, for example `ARCTICDATA_MCP_RATELIMIT_PER_USER_RATE: "2"`. Limits apply per pod, so with more than one replica the effective limits multiply.
+
+### Bundled Keycloak (clusters without one)
+
+On a cluster with no shared Keycloak, `keycloak.enabled: true` deploys Keycloak with its own PostgreSQL next to the server, and the server uses that realm instead of `auth.realmUrl`. On first start it imports [`charts/pdg-mcp/files/realm.json`](../charts/pdg-mcp/files/realm.json): the `mcp-user` role, and the `pdg-mcp` client set up as above with a mapper that puts realm roles in the access token. You don't need to do the client setup by hand; you only approve users. To import your own realm export instead, set `keycloak.realmJson`. The import is skipped once the realm exists, so after that the realm lives in the database: change it in the admin console at `https://<keycloak.host>/admin`.
+
+Set `keycloak.host` and `keycloak.ingress.tls.secretName`. Then create the Secret named in `keycloak.existingSecret`, with the keys `admin-password` (the bootstrap admin, used only on first start) and `db-password`. Pick `keycloak.postgres.storage.storageClass` with a Retain reclaim policy: the database holds every user and role grant.

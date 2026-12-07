@@ -17,6 +17,7 @@ host: pdg-mcp.software-dev.ncsa.illinois.edu
 
 # Keycloak (per-user login). Users need the realm role below, granted by an admin.
 auth:
+  # Ignored with keycloak.enabled: then https://<keycloak.host>/realms/<keycloak.realm>
   realmUrl: https://keycloak.software-dev.ncsa.illinois.edu/realms/PDG
   audience: ""
   requiredRole: mcp-user
@@ -42,6 +43,16 @@ ingress:
     traefik.ingress.kubernetes.io/router.tls: "true"
     traefik.ingress.kubernetes.io/router.tls.certresolver: letsencrypt
     traefik.ingress.kubernetes.io/router.middlewares: redirect-web-to-443@internal
+  # Set a Secret name to add a tls section, e.g. for cert-manager (cert-manager.io/cluster-issuer annotation)
+  tls:
+    secretName: ""
+
+# Satisfies PodSecurity "restricted"
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
 
 resources:
   requests:
@@ -49,3 +60,53 @@ resources:
     memory: 256Mi
   limits:
     memory: 512Mi
+
+# Optional Keycloak for clusters without one, with its own PostgreSQL. Off by default:
+# software-dev uses the shared Keycloak above. On first start it imports the realm
+# (realm role auth.requiredRole, public client pdg-mcp); after that the realm lives in
+# the database and is managed in the admin console (https://<host>/admin).
+keycloak:
+  enabled: false
+  image: quay.io/keycloak/keycloak:26.4.7
+  # Public hostname, also the token issuer
+  host: ""
+  realm: PDG
+  # Secret in this namespace with keys admin-password (bootstrap admin, first start only)
+  # and db-password. Required: create it yourself, e.g. as a SealedSecret.
+  existingSecret: ""
+  adminUser: admin
+  # Import the realm when it does not exist yet: files/realm.json of this chart (realm role
+  # auth.requiredRole, public client pdg-mcp with PKCE and a realm-roles mapper that puts
+  # realm_access.roles in the access token, which the server checks)
+  importRealm: true
+  # A whole realm export (JSON) to import instead of files/realm.json. Keycloak replaces
+  # ${ENV_VAR} placeholders in it with the container's environment on import.
+  realmJson: ""
+  # Valid redirect URIs of the pdg-mcp client (see docs/admin-guide.md)
+  redirectUris:
+    - https://claude.ai/api/mcp/auth_callback
+    - https://claude.com/api/mcp/auth_callback
+    - https://chatgpt.com/connector/oauth/*
+    - http://localhost:33418/callback
+  # Uses ingress.className and ingress.annotations of pdg-mcp
+  ingress:
+    tls:
+      secretName: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      memory: 1536Mi
+  postgres:
+    image: docker.io/library/postgres:17
+    storage:
+      size: 2Gi
+      # empty: the cluster default
+      storageClass: ""
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 512Mi

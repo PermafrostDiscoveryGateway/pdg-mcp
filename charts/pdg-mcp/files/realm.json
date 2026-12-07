@@ -49,5 +49,44 @@
         }
       ]
     }
+    {{- with .Values.keycloak.librechat }}
+    {{- if .enabled }},
+    {
+      "clientId": "librechat",
+      "name": "PDG Chat (LibreChat)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${LIBRECHAT_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": [{{ printf "https://%s/oauth/openid/callback" .host | toJson }}],
+      "webOrigins": ["+"],
+      "attributes": {
+        "post.logout.redirect.uris": {{ printf "https://%s/*" .host | toJson }}
+      },
+      "defaultClientScopes": ["basic", "web-origins", "acr", "roles", "profile", "email"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "realm roles in access token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+    {{- end }}
+    {{- end }}
   ]
 }

@@ -88,6 +88,16 @@ keycloak:
     - https://claude.com/api/mcp/auth_callback
     - https://chatgpt.com/connector/oauth/*
     - http://localhost:33418/callback
+  # Also import a confidential client librechat for the hosted chat (charts/pdg-chat),
+  # with the same realm-roles mapper. Its secret is read from the Secret LibreChat uses,
+  # so both sides always match.
+  librechat:
+    enabled: false
+    # chat hostname: redirect https://<host>/oauth/openid/callback
+    host: ""
+    clientSecret:
+      secretName: librechat-credentials-env
+      key: OPENID_CLIENT_SECRET
   # Uses ingress.className and ingress.annotations of pdg-mcp
   ingress:
     tls:

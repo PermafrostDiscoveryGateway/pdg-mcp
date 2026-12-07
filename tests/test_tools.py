@@ -26,10 +26,11 @@ def solr_json(docs, num=None, **extra):
 
 async def test_lists_all_tools(client):
     names = {t.name for t in await client.list_tools()}
-    assert len(names) == 29  # lakes_in_view is app-only, so a client without MCP Apps doesn't see it
+    assert len(names) == 30  # lakes_in_view is app-only, so a client without MCP Apps doesn't see it
     assert {
         "search_datasets",
         "download_file",
+        "profile_file",
         "list_dataset_files",
         "get_facet_counts",
         "search_portals",
@@ -45,7 +46,7 @@ async def test_low_level_tools_hidden_unless_enabled(settings, mock_api):
     settings.tools.exclude_tags = []
     async with Client(create_server(settings, require_auth=False)) as c:
         names = {t.name for t in await c.list_tools()}
-    assert len(names) == 39  # lakes_in_view is app-only, so a client without MCP Apps doesn't see it
+    assert len(names) == 40  # lakes_in_view is app-only, so a client without MCP Apps doesn't see it
     assert {"ping", "list_objects", "get_checksum"} <= names
 
 
@@ -57,7 +58,7 @@ async def test_app_only_tools_are_listed_only_for_mcp_apps_clients(settings, moc
     apps_client = Client(create_server(settings, require_auth=False), extensions=[advertise(UI_EXTENSION_ID)])
     async with apps_client as c:
         names = {t.name for t in await c.list_tools()}
-    assert "lakes_in_view" in names and len(names) == 30
+    assert "lakes_in_view" in names and len(names) == 31
 
 
 async def test_search_datasets_keyword_builds_query(client, mock_api):

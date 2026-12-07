@@ -21,8 +21,7 @@ spec:
         {{- end }}
       {{- end }}
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: pdg-mcp
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"

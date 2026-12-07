@@ -42,6 +42,16 @@ ingress:
     traefik.ingress.kubernetes.io/router.tls: "true"
     traefik.ingress.kubernetes.io/router.tls.certresolver: letsencrypt
     traefik.ingress.kubernetes.io/router.middlewares: redirect-web-to-443@internal
+  # Set a Secret name to add a tls section, e.g. for cert-manager (cert-manager.io/cluster-issuer annotation)
+  tls:
+    secretName: ""
+
+# Satisfies PodSecurity "restricted"
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
 
 resources:
   requests:

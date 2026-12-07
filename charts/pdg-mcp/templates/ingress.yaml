@@ -11,6 +11,12 @@ spec:
   {{- with .Values.ingress.className }}
   ingressClassName: {{ . }}
   {{- end }}
+  {{- with .Values.ingress.tls.secretName }}
+  tls:
+    - hosts:
+        - {{ $.Values.host }}
+      secretName: {{ . }}
+  {{- end }}
   rules:
     - host: {{ .Values.host }}
       http:

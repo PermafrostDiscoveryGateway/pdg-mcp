@@ -8,6 +8,16 @@
 # Keycloak access token to pdg-mcp, so they don't sign in twice. All secrets live in the
 # librechat-credentials-env Secret, which is created by hand and never committed.
 
+# Per-cluster hostnames, used in files/librechat.yaml. DOMAIN_CLIENT, DOMAIN_SERVER,
+# MCP_SANDBOX_FRAME_ANCESTORS and OPENID_ISSUER in librechat.librechat.configEnv and
+# librechat.ingress.hosts must match.
+chat:
+  host: pdg-chat.software-dev.ncsa.illinois.edu
+  # MCP App sandbox: same LibreChat, separate origin
+  sandboxHost: pdg-chat-sandbox.software-dev.ncsa.illinois.edu
+  # Public URL: LibreChat's SSRF guard blocks private addresses such as the in-cluster Service.
+  mcpUrl: https://pdg-mcp.software-dev.ncsa.illinois.edu/mcp
+
 global:
   librechat:
     existingSecretName: librechat-credentials-env
@@ -44,7 +54,7 @@ librechat:
       # Keep and refresh the Keycloak tokens so {{LIBRECHAT_OPENID_ACCESS_TOKEN}} can be forwarded to pdg-mcp.
       OPENID_REUSE_TOKENS: "true"
 
-      # Built-in providers ask each user for their own key. Lumen uses our shared key (see configYamlContent).
+      # Built-in providers ask each user for their own key. Lumen uses our shared key (see files/librechat.yaml).
       OPENAI_API_KEY: user_provided
       ANTHROPIC_API_KEY: user_provided
       GOOGLE_KEY: user_provided
@@ -57,97 +67,10 @@ librechat:
       # One LibreChat replica: lets the scheduler start without Redis.
       SCHEDULES_SINGLE_PROCESS: "true"
 
-    configYamlContent: |
-      version: 1.3.17
-      cache: true
-
-      registration:
-        socialLogins: ["openid"]
-
-      interface:
-        # Minimal PDG UI: the picker, the PDG tools, and plain chat. See docs/librechat-ui-options.md for every switch.
-        modelSelect: true
-        mcpServers:
-          use: true
-          create: false
-          share: false
-          public: false
-        agents: false
-        skills: false
-        prompts: false
-        memories: false
-        runCode: false
-        webSearch: false
-        fileSearch: false
-        fileCitations: false
-        # Object form: a bare false stops the scheduler but leaves the UI permission on.
-        schedules:
-          use: false
-          create: false
-        remoteAgents:
-          use: false
-        marketplace:
-          use: false
-        parameters: false
-        presets: false
-        multiConvo: false
-        contextUsage: false
-        contextCost: false
-        mascot: false
-
-      mcpSettings:
-        # Render MCP Apps views (pdg-mcp's lake map and time series).
-        apps: true
-
-      # MCP App views run in a sandbox page on a separate hostname; LibreChat won't render them from the chat's own origin.
-      mcpAppSandbox:
-        url: https://pdg-chat-sandbox.software-dev.ncsa.illinois.edu/api/mcp/sandbox
-
-      endpoints:
-        custom:
-          - name: "Lumen"
-            # Shared server-side key: LUMEN_API_KEY in the librechat-credentials-env Secret.
-            apiKey: "${LUMEN_API_KEY}"
-            baseURL: "${LUMEN_BASE_URL}"
-            models:
-              default: ["gemma-4-31b-it"]
-              fetch: true
-            titleConvo: true
-            titleModel: "current_model"
-            modelDisplayLabel: "Lumen"
-
-      modelSpecs:
-        # Plain endpoints shown next to PDG Assistant; with modelSpecs set, LibreChat hides any not listed.
-        # OpenAI, Anthropic and Google are on in .env (users' own keys) but hidden; add "openAI", "anthropic", "google" to show them.
-        addedEndpoints: ["Lumen"]
-        list:
-          # New chats start here: Lumen with the PDG tools already switched on, so users don't have to find the MCP picker.
-          - name: "pdg-assistant"
-            label: "PDG Assistant"
-            description: "Lumen with the PDG Arctic Data Center tools turned on"
-            softDefault: true
-            mcpServers: ["pdg"]
-            conversation_starters:
-              - "Find Arctic Data Center datasets about thermokarst lakes"
-              - "Which datasets measure permafrost temperature in Alaska?"
-              - "Show me the lakes map"
-            preset:
-              endpoint: "Lumen"
-              model: "gemma-4-31b-it"
-              promptPrefix: "You help researchers find and use Arctic data. Use the PDG Arctic Data Center tools to search for datasets, read their metadata and files, and cite them. Don't invent datasets or identifiers; if a search finds nothing, say so."
-
-      mcpServers:
-        pdg:
-          title: "PDG Arctic Data Center"
-          type: streamable-http
-          # Public URL: LibreChat's SSRF guard blocks private addresses such as the in-cluster Service.
-          url: https://pdg-mcp.software-dev.ncsa.illinois.edu/mcp
-          # Forward the user's Keycloak token instead of starting pdg-mcp's own OAuth login.
-          requiresOAuth: false
-          headers:
-            Authorization: "Bearer {{LIBRECHAT_OPENID_ACCESS_TOKEN}}"
-          timeout: 120000
-
+    # librechat.yaml comes from files/librechat.yaml of this chart (ConfigMap pdg-chat-librechat-yaml),
+    # rendered with chat.* so each cluster only sets hostnames. LibreChat reads it at startup:
+    # after changing it, restart the deployment (kubectl rollout restart deployment/pdg-chat-librechat).
+    existingConfigYaml: pdg-chat-librechat-yaml
     # Uploaded images and files. NFS (cluster default), so it doesn't use Cinder quota.
     imageVolume:
       enabled: true
@@ -159,6 +82,9 @@ librechat:
     enabled: true
     className: traefik
     # TLS comes from Traefik's letsencrypt cert resolver, not an Ingress tls Secret, so `tls` stays empty.
+    # On a cluster with cert-manager instead (software-prod), drop the certresolver and middlewares
+    # annotations (set them to null), add cert-manager.io/cluster-issuer, and list both hosts under
+    # tls with a secretName.
     annotations:
       traefik.ingress.kubernetes.io/router.entrypoints: websecure
       traefik.ingress.kubernetes.io/router.tls: "true"
@@ -193,6 +119,22 @@ librechat:
     limits:
       memory: 1536Mi
 
+  # PodSecurity "restricted" (software-prod enforces it): the upstream defaults lack
+  # seccompProfile and allowPrivilegeEscalation.
+  podSecurityContext:
+    fsGroup: 2000
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    runAsNonRoot: true
+    runAsUser: 1000
+
   # MongoDB: Bitnami subchart with the bitnamilegacy image (Bitnami moved versioned tags there in Aug 2025).
   # Auth is on (chart 3.x default). The root password comes from mongodb-root-password in
   # librechat-credentials-env, and the chart builds MONGO_URI from it.
@@ -220,6 +162,10 @@ librechat:
 
   meilisearch:
     enabled: true
+    # PodSecurity "restricted": add seccompProfile to the upstream pod defaults
+    podSecurityContext:
+      seccompProfile:
+        type: RuntimeDefault
     persistence:
       enabled: false
     auth:

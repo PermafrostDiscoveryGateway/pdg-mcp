@@ -72,6 +72,6 @@ LibreChat keeps sessions in memory, so everyone has to sign in again after Libre
 
 ## Differences from the Helm chart
 
-- `librechat.yaml` here mirrors `configYamlContent` in `charts/pdg-chat/values.yaml`, but points at the `pdg-mcp` container and lists it in `mcpSettings.allowedAddresses`. On software-dev, LibreChat uses pdg-mcp's public URL. Keep the two in sync.
+- `librechat.yaml` here mirrors `charts/pdg-chat/files/librechat.yaml`, but points at the `pdg-mcp` container and lists it in `mcpSettings.allowedAddresses`. On software-dev, LibreChat uses pdg-mcp's public URL. Keep the two in sync.
 - MongoDB is the official `mongo` image here and `bitnamilegacy/mongodb` in the chart.
 - There is no separate login proxy (for example oauth2-proxy) in front of LibreChat. LibreChat signs users in with Keycloak itself and needs their token to call pdg-mcp, so a proxy would only add a second login.

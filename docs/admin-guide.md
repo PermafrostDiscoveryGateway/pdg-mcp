@@ -121,7 +121,7 @@ helm dependency build charts/pdg-chat
 helm --kube-context software-dev -n pdg upgrade --install pdg-chat charts/pdg-chat
 ```
 
-To upgrade LibreChat, bump the `librechat` dependency version in `Chart.yaml` and `librechat.image.tag` in `values.yaml` together, run `helm dependency update charts/pdg-chat`, commit the new `Chart.lock`, and check the release notes for `librechat.yaml` changes (`version:` in `configYamlContent`).
+To upgrade LibreChat, bump the `librechat` dependency version in `Chart.yaml` and `librechat.image.tag` in `values.yaml` together, run `helm dependency update charts/pdg-chat`, commit the new `Chart.lock`, and check the release notes for `librechat.yaml` changes (`version:` in `files/librechat.yaml`). LibreChat reads `librechat.yaml` only at startup, so after changing `files/librechat.yaml` run `kubectl rollout restart deployment/pdg-chat-librechat`.
 
 ### Models
 

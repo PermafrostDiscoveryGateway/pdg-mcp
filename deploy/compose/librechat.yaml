@@ -1,5 +1,5 @@
 # LibreChat config for the local compose stack.
-# Keep in sync with configYamlContent in charts/pdg-chat/values.yaml. The differences here are the
+# Keep in sync with charts/pdg-chat/files/librechat.yaml. The differences here are the
 # pdg-mcp URL (the compose service instead of the public hostname) and mcpSettings.allowedAddresses for it.
 version: 1.3.17
 cache: true

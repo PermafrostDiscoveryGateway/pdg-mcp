@@ -5,7 +5,7 @@ PDG Chat runs a trimmed-down LibreChat: the model picker shows only **PDG Assist
 Edit both copies of the LibreChat config. Keeping them in sync is manual:
 
 - Local: `deploy/compose/librechat.yaml`
-- software-dev: `configYamlContent` in `charts/pdg-chat/values.yaml`
+- software-dev: `charts/pdg-chat/files/librechat.yaml`
 
 Options were checked against the schema in LibreChat **v0.8.9**. Check them again after a LibreChat upgrade.
 

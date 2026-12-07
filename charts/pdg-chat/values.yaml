@@ -8,15 +8,32 @@
 # Keycloak access token to pdg-mcp, so they don't sign in twice. All secrets live in the
 # librechat-credentials-env Secret, which is created by hand and never committed.
 
-# Per-cluster hostnames, used in files/librechat.yaml. DOMAIN_CLIENT, DOMAIN_SERVER,
-# MCP_SANDBOX_FRAME_ANCESTORS and OPENID_ISSUER in librechat.librechat.configEnv and
-# librechat.ingress.hosts must match.
+# Per-cluster hostnames, used in files/librechat.yaml and templates/ingress.yaml.
+# DOMAIN_CLIENT, DOMAIN_SERVER, MCP_SANDBOX_FRAME_ANCESTORS and OPENID_ISSUER in
+# librechat.librechat.configEnv must match.
 chat:
   host: pdg-chat.software-dev.ncsa.illinois.edu
   # MCP App sandbox: same LibreChat, separate origin
   sandboxHost: pdg-chat-sandbox.software-dev.ncsa.illinois.edu
   # Public URL: LibreChat's SSRF guard blocks private addresses such as the in-cluster Service.
   mcpUrl: https://pdg-mcp.software-dev.ncsa.illinois.edu/mcp
+
+# Ingress for chat.host and chat.sandboxHost (templates/ingress.yaml), in place of the upstream
+# chart's, so the hosts aren't repeated and a cluster can drop annotations with null (Helm can't
+# remove a subchart value that way).
+ingress:
+  enabled: true
+  className: traefik
+  # software-dev: TLS from Traefik's letsencrypt cert resolver, so tls.secretName stays empty.
+  # On a cluster with cert-manager instead (software-prod), set the certresolver and middlewares
+  # annotations to null, add cert-manager.io/cluster-issuer, and set tls.secretName.
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.tls.certresolver: letsencrypt
+    traefik.ingress.kubernetes.io/router.middlewares: redirect-web-to-443@internal
+  tls:
+    secretName: ""
 
 global:
   librechat:
@@ -78,29 +95,9 @@ librechat:
       accessModes: ReadWriteOnce
       storageClassName: nfs-taiga
 
+  # Off: templates/ingress.yaml of this chart serves chat.host and chat.sandboxHost (see ingress above).
   ingress:
-    enabled: true
-    className: traefik
-    # TLS comes from Traefik's letsencrypt cert resolver, not an Ingress tls Secret, so `tls` stays empty.
-    # On a cluster with cert-manager instead (software-prod), drop the certresolver and middlewares
-    # annotations (set them to null), add cert-manager.io/cluster-issuer, and list both hosts under
-    # tls with a secretName.
-    annotations:
-      traefik.ingress.kubernetes.io/router.entrypoints: websecure
-      traefik.ingress.kubernetes.io/router.tls: "true"
-      traefik.ingress.kubernetes.io/router.tls.certresolver: letsencrypt
-      traefik.ingress.kubernetes.io/router.middlewares: redirect-web-to-443@internal
-    hosts:
-      - host: pdg-chat.software-dev.ncsa.illinois.edu
-        paths:
-          - path: /
-            pathType: Prefix
-      # MCP App sandbox: same LibreChat, separate origin. Needs its own DNS record pointing at Traefik.
-      - host: pdg-chat-sandbox.software-dev.ncsa.illinois.edu
-        paths:
-          - path: /
-            pathType: Prefix
-    tls: []
+    enabled: false
 
   # Probes recommended by the LibreChat Helm docs (/health stays 200 even when dependencies are down).
   livenessProbe:

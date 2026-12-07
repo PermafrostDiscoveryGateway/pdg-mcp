@@ -1,0 +1,89 @@
+{{- if .Values.keycloak.enabled }}
+{{- $pg := .Values.keycloak.postgres }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "pdg-mcp.postgres.fullname" . }}
+  labels:
+    {{- include "pdg-mcp.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  serviceName: {{ include "pdg-mcp.postgres.fullname" . }}
+  selector:
+    matchLabels:
+      {{- include "pdg-mcp.postgres.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pdg-mcp.postgres.selector" . | nindent 8 }}
+    spec:
+      # the postgres user of the official image
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: {{ $pg.image }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: keycloak
+            - name: POSTGRES_USER
+              value: keycloak
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.keycloak.existingSecret }}
+                  key: db-password
+            # a subdirectory: the volume root may hold lost+found
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, keycloak, -d, keycloak]
+          livenessProbe:
+            exec:
+              command: [pg_isready, -U, keycloak, -d, keycloak]
+            initialDelaySeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $pg.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with $pg.storage.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $pg.storage.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "pdg-mcp.postgres.fullname" . }}
+  labels:
+    {{- include "pdg-mcp.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+  selector:
+    {{- include "pdg-mcp.postgres.selector" . | nindent 4 }}
+{{- end }}

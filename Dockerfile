@@ -7,7 +7,10 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 FROM python:3.12-slim-bookworm
-RUN useradd --create-home --uid 10001 app
+# rasterio's manylinux wheel links against libexpat.so.1, which the slim image doesn't ship.
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY --from=build /app /app
 ENV PATH="/app/.venv/bin:$PATH" ARCTICDATA_MCP_SERVER_HOST=0.0.0.0

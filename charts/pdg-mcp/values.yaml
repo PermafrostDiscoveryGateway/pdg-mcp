@@ -75,8 +75,13 @@ keycloak:
   # and db-password. Required: create it yourself, e.g. as a SealedSecret.
   existingSecret: ""
   adminUser: admin
-  # Import the realm below when it does not exist yet
+  # Import the realm when it does not exist yet: files/realm.json of this chart (realm role
+  # auth.requiredRole, public client pdg-mcp with PKCE and a realm-roles mapper that puts
+  # realm_access.roles in the access token, which the server checks)
   importRealm: true
+  # A whole realm export (JSON) to import instead of files/realm.json. Keycloak replaces
+  # ${ENV_VAR} placeholders in it with the container's environment on import.
+  realmJson: ""
   # Valid redirect URIs of the pdg-mcp client (see docs/admin-guide.md)
   redirectUris:
     - https://claude.ai/api/mcp/auth_callback

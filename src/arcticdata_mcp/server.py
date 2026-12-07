@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 import httpx
+import mcp.types as mt
 from fastmcp import FastMCP
+from fastmcp.apps.config import UI_EXTENSION_ID
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from fastmcp.tools.base import Tool
 
 from arcticdata_mcp.auth import build_auth
 from arcticdata_mcp.client import DataONEClient
@@ -53,6 +57,26 @@ Separately, show_lakes and get_lake_timeseries serve a small sample of Arctic la
 """
 
 
+class HideAppOnlyToolsMiddleware(Middleware):
+    """Leave app-only tools out of tools/list for clients that don't support MCP Apps.
+
+    ``AppConfig(visibility=["app"])`` only sets ``_meta.ui.visibility``; fastmcp still lists the tool and leaves the
+    filtering to the host. A client without MCP Apps support would show such a tool (``lakes_in_view``) to the model.
+    Calls by name still work, so a host that renders the views without announcing the extension keeps working.
+    """
+
+    async def on_list_tools(
+        self,
+        context: MiddlewareContext[mt.ListToolsRequest],
+        call_next: CallNext[mt.ListToolsRequest, Sequence[Tool]],
+    ) -> Sequence[Tool]:
+        tools = await call_next(context)
+        ctx = context.fastmcp_context
+        if ctx is not None and ctx.client_supports_extension(UI_EXTENSION_ID):
+            return tools
+        return [t for t in tools if "model" in ((t.meta or {}).get("ui") or {}).get("visibility", ["model"])]
+
+
 def create_server(
     settings: Settings,
     *,
@@ -77,6 +101,7 @@ def create_server(
         lifespan=lifespan,
     )
     mcp.add_middleware(UserRateLimitMiddleware(settings.ratelimit))
+    mcp.add_middleware(HideAppOnlyToolsMiddleware())
     ctx = ToolContext(settings=settings, client=client)
     for module in (search, variables, metadata_gaps, datasets, objects, profile, node, portals, apps, water):
         module.register(mcp, ctx)

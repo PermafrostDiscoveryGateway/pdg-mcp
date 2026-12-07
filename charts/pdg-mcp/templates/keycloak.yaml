@@ -2,6 +2,7 @@
 {{- $kc := .Values.keycloak }}
 {{- if not $kc.host }}{{ fail "keycloak.host is required with keycloak.enabled" }}{{ end }}
 {{- if not $kc.existingSecret }}{{ fail "keycloak.existingSecret is required with keycloak.enabled" }}{{ end }}
+{{- if and $kc.librechat.enabled (not $kc.librechat.host) }}{{ fail "keycloak.librechat.host is required with keycloak.librechat.enabled" }}{{ end }}
 {{- if $kc.importRealm }}
 apiVersion: v1
 kind: ConfigMap
@@ -87,6 +88,14 @@ spec:
                 secretKeyRef:
                   name: {{ $kc.existingSecret }}
                   key: admin-password
+            {{- if $kc.librechat.enabled }}
+            # placeholder in the librechat client of files/realm.json
+            - name: LIBRECHAT_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $kc.librechat.clientSecret.secretName }}
+                  key: {{ $kc.librechat.clientSecret.key }}
+            {{- end }}
           {{- if $kc.importRealm }}
           volumeMounts:
             - name: realm

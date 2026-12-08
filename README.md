@@ -264,12 +264,15 @@ Tags are `main`/`latest` for `main`, `X.Y.Z` for releases, and `sha-<short>` for
 
 ### Releases
 
-To release, bump `version` and `appVersion` in `charts/pdg-mcp/Chart.yaml` together (CI fails if they differ) in a
-pull request and merge it. The push to `main` then builds and pushes the image as `X.Y.Z` as well, and only after
-that pushes the git tag `vX.Y.Z`. A deployment that follows tags, such as an ArgoCD Application with
-`targetRevision: "0.*"`, so moves to the new chart and image together and never sees a tag whose image is missing.
-Pushing a `vX.Y.Z` tag by hand also builds `X.Y.Z`, but the tag must match `appVersion`. Releases need the Harbor
-secrets below; without them nothing is tagged.
+The chart deploys the image tagged with its `appVersion`, so a deployment that follows `main` of the chart (as
+software-dev and software-prod do with ArgoCD) moves to a new image only when `appVersion` changes. To release, bump
+`version` and `appVersion` in `charts/pdg-mcp/Chart.yaml` together (CI fails if they differ) in a pull request and
+merge it. The push to `main` then builds and pushes the image as `X.Y.Z` as well, and tags the commit `vX.Y.Z`.
+
+ArgoCD usually sees the new `appVersion` before CI has pushed the image, so the new pod can sit in `ImagePullBackOff`
+for a few minutes. It recovers on its own once the image is pushed (or delete the pod to retry at once); the old pod
+keeps serving until the new one is ready. Pushing a `vX.Y.Z` tag by hand also builds `X.Y.Z`, but the tag must match
+`appVersion`. Releases need the Harbor secrets below; without them nothing is released.
 Override `image.repository` to pull from ghcr.io or another registry instead.
 
 The Helm chart is in `charts/pdg-mcp`. It is stateless and needs no secrets besides the image pull secret: all config

@@ -46,11 +46,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Releases follow appVersion of charts/pdg-mcp/Chart.yaml. A push to main whose appVersion has no vX.Y.Z git
-      # tag yet is a release: the image is also tagged X.Y.Z, and the git tag is pushed only after that image is in
-      # Harbor, so deployments that follow tags (ArgoCD targetRevision "0.*") never see a tag without its image.
-      # A vX.Y.Z tag pushed by hand must match appVersion. (Tags pushed with GITHUB_TOKEN don't start workflows, so
-      # the tag this job pushes doesn't build the image again.)
+      # Releases follow appVersion of charts/pdg-mcp/Chart.yaml, which is the image tag the chart deploys. A push to
+      # main whose appVersion has no vX.Y.Z git tag yet is a release: the image is also tagged X.Y.Z, then the git tag
+      # vX.Y.Z marks the release (pushed after the image, so a tag always has its image). A vX.Y.Z tag pushed by hand
+      # must match appVersion. (Tags pushed with GITHUB_TOKEN don't start workflows, so the tag this job pushes
+      # doesn't build the image again.)
       - id: release
         env:
           HUB_ENABLED: ${{ steps.push.outputs.hub }}

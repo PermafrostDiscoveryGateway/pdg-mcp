@@ -1,0 +1,89 @@
+version: 1.3.17
+cache: true
+
+registration:
+  socialLogins: ["openid"]
+
+interface:
+  # Minimal PDG UI: the picker, the PDG tools, and plain chat. See docs/librechat-ui-options.md for every switch.
+  modelSelect: true
+  mcpServers:
+    use: true
+    create: false
+    share: false
+    public: false
+  agents: false
+  skills: false
+  prompts: false
+  memories: false
+  runCode: false
+  webSearch: false
+  fileSearch: false
+  fileCitations: false
+  # Object form: a bare false stops the scheduler but leaves the UI permission on.
+  schedules:
+    use: false
+    create: false
+  remoteAgents:
+    use: false
+  marketplace:
+    use: false
+  parameters: false
+  presets: false
+  multiConvo: false
+  contextUsage: false
+  contextCost: false
+  mascot: false
+
+mcpSettings:
+  # Render MCP Apps views (pdg-mcp's lake map and time series).
+  apps: true
+
+# MCP App views run in a sandbox page on a separate hostname; LibreChat won't render them from the chat's own origin.
+mcpAppSandbox:
+  url: https://{{ .Values.chat.sandboxHost }}/api/mcp/sandbox
+
+endpoints:
+  custom:
+    - name: "Lumen"
+      # Shared server-side key: LUMEN_API_KEY in the librechat-credentials-env Secret.
+      apiKey: "${LUMEN_API_KEY}"
+      baseURL: "${LUMEN_BASE_URL}"
+      models:
+        default: ["gemma-4-31b-it"]
+        fetch: true
+      titleConvo: true
+      titleModel: "current_model"
+      modelDisplayLabel: "Lumen"
+
+modelSpecs:
+  # Plain endpoints shown next to PDG Assistant; with modelSpecs set, LibreChat hides any not listed.
+  # OpenAI, Anthropic and Google are on in .env (users' own keys) but hidden; add "openAI", "anthropic", "google" to show them.
+  addedEndpoints: ["Lumen"]
+  list:
+    # New chats start here: Lumen with the PDG tools already switched on, so users don't have to find the MCP picker.
+    - name: "pdg-assistant"
+      label: "PDG Assistant"
+      description: "Lumen with the PDG Arctic Data Center tools turned on"
+      softDefault: true
+      mcpServers: ["pdg"]
+      conversation_starters:
+        - "Find Arctic Data Center datasets about thermokarst lakes"
+        - "Which datasets measure permafrost temperature in Alaska?"
+        - "Show me the lakes map"
+      preset:
+        endpoint: "Lumen"
+        model: "gemma-4-31b-it"
+        promptPrefix: "You help researchers find and use Arctic data. Use the PDG Arctic Data Center tools to search for datasets, read their metadata and files, and cite them. Don't invent datasets or identifiers; if a search finds nothing, say so."
+
+mcpServers:
+  pdg:
+    title: "PDG Arctic Data Center"
+    type: streamable-http
+    # Public URL: LibreChat's SSRF guard blocks private addresses such as the in-cluster Service.
+    url: {{ .Values.chat.mcpUrl }}
+    # Forward the user's Keycloak token instead of starting pdg-mcp's own OAuth login.
+    requiresOAuth: false
+    headers:
+      Authorization: "Bearer {{ "{{LIBRECHAT_OPENID_ACCESS_TOKEN}}" }}"
+    timeout: 120000

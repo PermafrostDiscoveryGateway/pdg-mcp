@@ -110,6 +110,9 @@
     { maxZoom: 19, attribution: "Imagery &copy; Esri" },
   );
   const map = L.map("map", { layers: [esri], worldCopyJump: true }).setView([66.5, -163], 8);
+  // Hosts may lay the frame out hidden or at zero size first (LibreChat does); re-measure when it changes,
+  // or fitBounds computes against a 0x0 map and zooms all the way in.
+  new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById("map"));
   L.control.layers({
     "ESRI World Imagery": esri,
     "Dark Matter (CartoDB)": darkMatter,
@@ -306,6 +309,7 @@
     const across = boundsOf(first.map((f) => (L.geoJSON(f).getBounds().getEast() < 0
       ? { ...f, geometry: { ...f.geometry, coordinates: shift(f.geometry.coordinates, 360) } } : f)));
     if (across.getEast() - across.getWest() < fit.getEast() - fit.getWest()) fit = across;
+    map.invalidateSize();
     map.fitBounds(fit, { padding: [10, 10], maxZoom: 12, animate: false }); // fires moveend synchronously
     fitting = false;
     draw(data);

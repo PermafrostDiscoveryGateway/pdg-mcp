@@ -9,3 +9,21 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
+
+  # Secrets: block API keys, tokens and private keys before they're committed. The repo is public.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: detect-private-key
+  - repo: local
+    hooks:
+      # Files that hold secrets by design, or copies of them: .env files (except .env.example) and editor swap files.
+      - id: forbid-secret-files
+        name: forbid .env and editor swap files
+        language: fail
+        entry: "Don't commit .env files or editor swap files; they hold secrets. Add the path to .gitignore."
+        files: '(^|/)\.env$|(^|/)\.env\.(?!example$)[^/]+$|\.sw[op]$|~$'

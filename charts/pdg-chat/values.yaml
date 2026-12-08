@@ -1,0 +1,181 @@
+# pdg-chat: LibreChat for PDG users on software-dev (issue #30).
+#
+# Wraps the upstream chart (oci://ghcr.io/librechat-ai/librechat-chart/librechat, see Chart.yaml).
+# Everything under `librechat:` is passed to that chart; see its values.yaml for all options.
+# Install: see "Hosted chat (LibreChat)" in docs/admin-guide.md.
+#
+# Users sign in with the PDG Keycloak realm and bring their own model. LibreChat forwards each user's
+# Keycloak access token to pdg-mcp, so they don't sign in twice. All secrets live in the
+# librechat-credentials-env Secret, which is created by hand and never committed.
+
+# Per-cluster hostnames, used in files/librechat.yaml and templates/ingress.yaml.
+# DOMAIN_CLIENT, DOMAIN_SERVER, MCP_SANDBOX_FRAME_ANCESTORS and OPENID_ISSUER in
+# librechat.librechat.configEnv must match.
+chat:
+  host: pdg-chat.software-dev.ncsa.illinois.edu
+  # MCP App sandbox: same LibreChat, separate origin
+  sandboxHost: pdg-chat-sandbox.software-dev.ncsa.illinois.edu
+  # Public URL: LibreChat's SSRF guard blocks private addresses such as the in-cluster Service.
+  mcpUrl: https://pdg-mcp.software-dev.ncsa.illinois.edu/mcp
+
+# Ingress for chat.host and chat.sandboxHost (templates/ingress.yaml), in place of the upstream
+# chart's, so the hosts aren't repeated and a cluster can drop annotations with null (Helm can't
+# remove a subchart value that way).
+ingress:
+  enabled: true
+  className: traefik
+  # software-dev: TLS from Traefik's letsencrypt cert resolver, so tls.secretName stays empty.
+  # On a cluster with cert-manager instead (software-prod), set the certresolver and middlewares
+  # annotations to null, add cert-manager.io/cluster-issuer, and set tls.secretName.
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.tls.certresolver: letsencrypt
+    traefik.ingress.kubernetes.io/router.middlewares: redirect-web-to-443@internal
+  tls:
+    secretName: ""
+
+global:
+  librechat:
+    existingSecretName: librechat-credentials-env
+  security:
+    allowInsecureImages: true  # Bitnami charts require this when the image isn't docker.io/bitnami/*
+
+librechat:
+  image:
+    tag: v0.8.9
+
+  librechat:
+    configEnv:
+      DOMAIN_CLIENT: https://pdg-chat.software-dev.ncsa.illinois.edu
+      DOMAIN_SERVER: https://pdg-chat.software-dev.ncsa.illinois.edu
+
+      # Keycloak-only sign-in. Accounts are created on first login; the mcp-user realm role is the approval gate.
+      ALLOW_EMAIL_LOGIN: "false"
+      ALLOW_REGISTRATION: "false"
+      ALLOW_PASSWORD_RESET: "false"
+      ALLOW_SOCIAL_LOGIN: "true"
+      ALLOW_SOCIAL_REGISTRATION: "true"
+
+      # Only the chat may embed the MCP App sandbox page (served from pdg-chat-sandbox, see ingress.hosts).
+      MCP_SANDBOX_FRAME_ANCESTORS: https://pdg-chat.software-dev.ncsa.illinois.edu
+
+      OPENID_ISSUER: https://keycloak.software-dev.ncsa.illinois.edu/realms/PDG
+      OPENID_CLIENT_ID: librechat
+      OPENID_SCOPE: openid profile email
+      OPENID_CALLBACK_URL: /oauth/openid/callback
+      OPENID_BUTTON_LABEL: Sign in with PDG
+      OPENID_REQUIRED_ROLE: mcp-user
+      OPENID_REQUIRED_ROLE_TOKEN_KIND: access
+      OPENID_REQUIRED_ROLE_PARAMETER_PATH: realm_access.roles
+      # Keep and refresh the Keycloak tokens so {{LIBRECHAT_OPENID_ACCESS_TOKEN}} can be forwarded to pdg-mcp.
+      OPENID_REUSE_TOKENS: "true"
+
+      # Built-in providers ask each user for their own key. Lumen uses our shared key (see files/librechat.yaml).
+      OPENAI_API_KEY: user_provided
+      ANTHROPIC_API_KEY: user_provided
+      GOOGLE_KEY: user_provided
+      # Lumen's OpenAI-compatible base URL (ends in /v1). Its key is LUMEN_API_KEY in librechat-credentials-env.
+      LUMEN_BASE_URL: https://lumen.ncsa.illinois.edu/v1
+
+      # Conversation search. Meilisearch rebuilds its index from MongoDB, so it runs without a volume.
+      SEARCH: "true"
+      MEILI_NO_ANALYTICS: "true"
+      # One LibreChat replica: lets the scheduler start without Redis.
+      SCHEDULES_SINGLE_PROCESS: "true"
+
+    # librechat.yaml comes from files/librechat.yaml of this chart (ConfigMap pdg-chat-librechat-yaml),
+    # rendered with chat.* so each cluster only sets hostnames. LibreChat reads it at startup:
+    # after changing it, restart the deployment (kubectl rollout restart deployment/pdg-chat-librechat).
+    existingConfigYaml: pdg-chat-librechat-yaml
+    # Uploaded images and files. NFS (cluster default), so it doesn't use Cinder quota.
+    imageVolume:
+      enabled: true
+      size: 5Gi
+      accessModes: ReadWriteOnce
+      storageClassName: nfs-taiga
+
+  # Off: templates/ingress.yaml of this chart serves chat.host and chat.sandboxHost (see ingress above).
+  ingress:
+    enabled: false
+
+  # Probes recommended by the LibreChat Helm docs (/health stays 200 even when dependencies are down).
+  livenessProbe:
+    httpGet:
+      path: /livez
+      port: 3080
+  readinessProbe:
+    httpGet:
+      path: /readyz
+      port: 3080
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1536Mi
+
+  # PodSecurity "restricted" (software-prod enforces it): the upstream defaults lack
+  # seccompProfile and allowPrivilegeEscalation.
+  podSecurityContext:
+    fsGroup: 2000
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    runAsNonRoot: true
+    runAsUser: 1000
+
+  # MongoDB: Bitnami subchart with the bitnamilegacy image (Bitnami moved versioned tags there in Aug 2025).
+  # Auth is on (chart 3.x default). The root password comes from mongodb-root-password in
+  # librechat-credentials-env, and the chart builds MONGO_URI from it.
+  mongodb:
+    enabled: true
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/mongodb
+      tag: 8.0.13-debian-12-r0
+    architecture: standalone
+    auth:
+      enabled: true
+      existingSecret: librechat-credentials-env
+    persistence:
+      enabled: true
+      storageClass: csi-cinder-sc-retain
+      size: 2Gi
+    resourcesPreset: none
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+
+  meilisearch:
+    enabled: true
+    # PodSecurity "restricted": add seccompProfile to the upstream pod defaults
+    podSecurityContext:
+      seccompProfile:
+        type: RuntimeDefault
+    persistence:
+      enabled: false
+    auth:
+      existingMasterKeySecret: librechat-credentials-env
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+
+  redis:
+    enabled: false
+
+  librechat-rag-api:
+    enabled: false

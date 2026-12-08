@@ -1,0 +1,19 @@
+# gitleaks config, used by the pre-commit hook. Keeps gitleaks' built-in rules and adds one for env-style secrets.
+# The built-in rules match known token formats (GitHub, AWS, Slack, ...). Keys for services like Lumen have no
+# recognizable format, so they only show up as a value assigned to a *_KEY / *SECRET* / *TOKEN* / *PASSWORD* name.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "env-secret-assignment"
+description = "Secret-looking value assigned to a key, secret, token or password variable"
+# UPPERCASE env-style names only (so code like `token = ...` doesn't match), value on the same line.
+regex = '''\b[A-Z0-9_]*(?:API_KEY|_KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDS_IV)[A-Z0-9_]*[ \t]*[:=][ \t]*["']?([A-Za-z0-9_\-./+=]{16,})'''
+secretGroup = 1
+entropy = 3.0
+keywords = ["key", "secret", "token", "password", "passwd", "creds_iv"]
+
+# Test fixtures use secret-like constants on purpose. The built-in rules still scan tests/.
+[[rules.allowlists]]
+paths = ['''^tests/''']

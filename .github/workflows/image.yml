@@ -21,7 +21,8 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      # write: push the vX.Y.Z git tag of a release (see the release step)
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@v7
@@ -45,6 +46,29 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Releases follow appVersion of charts/pdg-mcp/Chart.yaml, which is the image tag the chart deploys. A push to
+      # main whose appVersion has no vX.Y.Z git tag yet is a release: the image is also tagged X.Y.Z, then the git tag
+      # vX.Y.Z marks the release (pushed after the image, so a tag always has its image). A vX.Y.Z tag pushed by hand
+      # must match appVersion. (Tags pushed with GITHUB_TOKEN don't start workflows, so the tag this job pushes
+      # doesn't build the image again.)
+      - id: release
+        env:
+          HUB_ENABLED: ${{ steps.push.outputs.hub }}
+        run: |
+          version=$(yq '.version' charts/pdg-mcp/Chart.yaml)
+          app_version=$(yq '.appVersion' charts/pdg-mcp/Chart.yaml)
+          if [ "$version" != "$app_version" ]; then
+            echo "::error file=charts/pdg-mcp/Chart.yaml::version ($version) and appVersion ($app_version) must match"; exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$app_version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME doesn't match appVersion $app_version of charts/pdg-mcp/Chart.yaml"; exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$HUB_ENABLED" = "true" ] \
+              && ! git ls-remote --exit-code --tags origin "refs/tags/v$app_version" >/dev/null; then
+            echo "Releasing $app_version"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "version=$app_version" >> "$GITHUB_OUTPUT"
+          fi
       - id: meta
         uses: docker/metadata-action@v6
         with:
@@ -57,6 +81,7 @@ jobs:
             type=semver,pattern={{version}}
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha
+            type=raw,value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.release == 'true' }}
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
@@ -70,3 +95,10 @@ jobs:
       # Catches missing system libraries (e.g. libexpat for rasterio) that only show up when the server is imported.
       - name: Smoke test the image
         run: docker run --rm "${{ fromJSON(steps.meta.outputs.json).tags[0] }}" python -c "import arcticdata_mcp.server"
+      - name: Tag the release
+        if: steps.release.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          git tag "v$VERSION" "$GITHUB_SHA"
+          git push origin "v$VERSION"

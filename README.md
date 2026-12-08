@@ -259,8 +259,17 @@ to `main` and `v*` tags, to both:
   the Harbor push is skipped.
 - `ghcr.io/permafrostdiscoverygateway/pdg-mcp`.
 
-Tags are `main`/`latest` for `main`, `X.Y.Z` for `vX.Y.Z` tags, and `sha-<short>` for every push. The chart
-pulls `image.tag`, which defaults to the chart's `appVersion`, so tag a release (`v0.1.0`) or set `image.tag: main`.
+Tags are `main`/`latest` for `main`, `X.Y.Z` for releases, and `sha-<short>` for every push. The chart pulls
+`image.tag`, which defaults to the chart's `appVersion`.
+
+### Releases
+
+To release, bump `version` and `appVersion` in `charts/pdg-mcp/Chart.yaml` together (CI fails if they differ) in a
+pull request and merge it. The push to `main` then builds and pushes the image as `X.Y.Z` as well, and only after
+that pushes the git tag `vX.Y.Z`. A deployment that follows tags, such as an ArgoCD Application with
+`targetRevision: "0.*"`, so moves to the new chart and image together and never sees a tag whose image is missing.
+Pushing a `vX.Y.Z` tag by hand also builds `X.Y.Z`, but the tag must match `appVersion`. Releases need the Harbor
+secrets below; without them nothing is tagged.
 Override `image.repository` to pull from ghcr.io or another registry instead.
 
 The Helm chart is in `charts/pdg-mcp`. It is stateless and needs no secrets besides the image pull secret: all config

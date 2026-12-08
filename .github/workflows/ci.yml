@@ -59,6 +59,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # image.yml releases appVersion; version must move with it.
+      - name: Chart version matches appVersion
+        run: |
+          v=$(yq '.version' charts/pdg-mcp/Chart.yaml); a=$(yq '.appVersion' charts/pdg-mcp/Chart.yaml)
+          [ "$v" = "$a" ] || { echo "::error file=charts/pdg-mcp/Chart.yaml::version ($v) and appVersion ($a) must match"; exit 1; }
       - run: helm lint charts/pdg-mcp
       - run: helm template charts/pdg-mcp > /dev/null
       - run: helm dependency build charts/pdg-chat

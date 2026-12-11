@@ -503,6 +503,42 @@ async def test_search_portal_datasets_applies_collection_query(client, portal_ap
         await client.call_tool("search_portal_datasets", {"portal": "nope"})
 
 
+async def test_search_portal_datasets_author_and_publication_year(client, portal_api):
+    r = await client.call_tool(
+        "search_portal_datasets",
+        {"portal": "PerCS-Net", "author": "Shupe", "record_date_from": "2026", "record_date_to": "2026"},
+    )
+    request = portal_api.calls.last.request
+    q = request.url.params["q"]
+    assert 'originText:"Shupe"' in q and 'authorLastName:"Shupe"' in q
+    assert "datePublished:[2026-01-01T00:00:00Z TO 2026-12-31T23:59:59Z]" in q
+    assert "endDate" not in q
+    query = r.structured_content["query"]
+    assert query["q"] == q
+    assert query["solr_url"] == str(request.url)
+    await client.call_tool(
+        "search_portal_datasets",
+        {
+            "portal": "PerCS-Net",
+            "author": "Shupe",
+            "author_role": "last_name",
+            "record_date_field": "dateUploaded",
+            "record_date_from": "2020",
+        },
+    )
+    q = portal_api.calls.last.request.url.params["q"]
+    assert 'authorLastName:"Shupe"' in q and "originText" not in q
+    assert "dateUploaded:[2020-01-01T00:00:00Z TO *]" in q
+
+
+async def test_advanced_solr_query_echoes_request(client, mock_api):
+    route = mock_api.get(f"{MN}/query/solr/").mock(return_value=httpx.Response(200, json=solr_json([])))
+    r = await client.call_tool("advanced_solr_query", {"q": "text:Shupe", "fq": ["formatType:METADATA"]})
+    query = r.structured_content["query"]
+    assert query["q"] == "text:Shupe" and query["fq"] == ["formatType:METADATA"]
+    assert query["solr_url"] == str(route.calls.last.request.url)
+
+
 async def test_find_portals_for_dataset(client, portal_api):
     r = (await client.call_tool("find_portals_for_dataset", {"pid": "doi:1"})).structured_content
     assert [p["label"] for p in r["portals"]] == ["PerCS-Net"]

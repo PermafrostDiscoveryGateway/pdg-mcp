@@ -244,6 +244,9 @@ async def search(
 ) -> dict[str, Any]:
     """Run a search and return ``{numFound, latest_only, start, rows, query, results}``.
 
+    ``query`` is the exact request sent: its ``q`` and ``fq`` and the full ``solr_url``, so an agent asked how it
+    searched can quote it instead of reconstructing it.
+
     ``latest_only`` is echoed so callers can tell whether ``numFound`` counts only current versions.
     ``facet_queries`` maps a key to a Solr query; the same request then also returns ``facet_queries``, how many of
     the matching documents each query matches.
@@ -277,7 +280,7 @@ async def search(
         "latest_only": latest_only,
         "start": resp.get("start", 0),
         "rows": len(docs),
-        "query": {"q": query, "fq": fq},
+        "query": {"q": query, "fq": fq, "solr_url": client.solr_url(params)},
         "results": docs if raw else [summarize(d, client) for d in docs],
     }
     if facet_queries:

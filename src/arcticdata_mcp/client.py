@@ -127,10 +127,13 @@ class DataONEClient:
     async def head(self, url: str) -> httpx.Response:
         return await self.request("HEAD", url)
 
+    def solr_url(self, params: list[tuple[str, Any]]) -> str:
+        """The exact GET URL ``solr`` sends for ``params``, ready to paste into a browser or curl."""
+        return str(httpx.URL(self.mn("query/solr/"), params=[*params, ("wt", "json")]))
+
     async def solr(self, params: list[tuple[str, Any]]) -> dict[str, Any]:
         """Run a Solr query against the MN query endpoint and return the JSON response."""
-        params = [*params, ("wt", "json")]
-        resp = await self.request("GET", self.mn("query/solr/"), params=params)
+        resp = await self.request("GET", self.solr_url(params))
         try:
             return resp.json()
         except ValueError as exc:

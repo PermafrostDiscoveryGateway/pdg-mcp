@@ -40,3 +40,11 @@ DateStr = Annotated[
 ]
 Lat = Annotated[float, Field(ge=-90, le=90, description="Latitude in WGS84 degrees.")]
 Lon = Annotated[float, Field(ge=-180, le=180, description="Longitude in WGS84 degrees.")]
+AuthorRole = Annotated[
+    Literal["any", "creator", "last_name", "investigator"],
+    Field(description="Narrow author to dataset creators, author surnames only, or PIs/associated parties."),
+]
+RecordDateField = Annotated[
+    Literal["dateUploaded", "datePublished", "dateModified"],
+    Field(description="Which record date record_date_from/record_date_to filter on."),
+]

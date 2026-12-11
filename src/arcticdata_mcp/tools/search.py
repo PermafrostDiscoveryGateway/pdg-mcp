@@ -14,11 +14,13 @@ from arcticdata_mcp.client import as_list
 from arcticdata_mcp.tools.apps import SEARCH_MAP_URI
 from arcticdata_mcp.tools.common import (
     READ_ONLY,
+    AuthorRole,
     DateStr,
     Lat,
     LatestOnly,
     Lon,
     Pid,
+    RecordDateField,
     Rows,
     Sort,
     Start,
@@ -105,10 +107,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         author: Annotated[
             str | None, Field(description="Creator, author surname or investigator, e.g. 'Romanovsky'.")
         ] = None,
-        author_role: Annotated[
-            Literal["any", "creator", "last_name", "investigator"],
-            Field(description="Narrow author to dataset creators, author surnames only, or PIs/associated parties."),
-        ] = "any",
+        author_role: AuthorRole = "any",
         keyword: Annotated[str | None, Field(description="Author, GCMD or topic keyword, e.g. 'active layer'.")] = None,
         keyword_vocabulary: Annotated[
             Literal["any", "author_keywords", "gcmd", "topic"],
@@ -167,10 +166,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         end_date: DateStr = None,
         record_date_from: DateStr = None,
         record_date_to: DateStr = None,
-        record_date_field: Annotated[
-            Literal["dateUploaded", "datePublished", "dateModified"],
-            Field(description="Which record date record_date_from/record_date_to filter on."),
-        ] = "dateUploaded",
+        record_date_field: RecordDateField = "dateUploaded",
         rows: Rows = 10,
         start: Start = 0,
         sort: Sort | None = None,
@@ -181,7 +177,9 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
 
         Each text filter matches several Solr fields; its *_role/*_vocabulary/*_field/*_rank option narrows it
         to one. start_date/end_date match the data collection period (overlap); record_date_from/record_date_to
-        match the upload, publication or modification date ('NOW-30DAYS' shows what's new). The bounding box
+        match the upload, publication or modification date ('NOW-30DAYS' shows what's new). For "datasets from
+        YEAR" meaning published that year, use record_date_field='datePublished' with record_date_from and
+        record_date_to both set to YEAR; a bare start_date asks for data collected in YEAR or later. The bounding box
         needs all of north/south/east/west in WGS84 degrees and cannot cross the antimeridian. sort defaults to
         'relevance' when a text filter is given and 'newest' otherwise. rows=0 returns only numFound.
         get_facet_counts shows valid filter values; advanced_solr_query targets a single Solr field.
@@ -444,6 +442,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         out: dict[str, Any] = {
             "numFound": resp.get("numFound"),
             "start": resp.get("start"),
+            "query": {"q": q, "fq": fq or [], "solr_url": client.solr_url(params)},
             "docs": resp.get("docs", []),
         }
         if facet_fields:

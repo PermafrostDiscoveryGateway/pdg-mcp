@@ -23,10 +23,26 @@ from arcticdata_mcp import solr
 from arcticdata_mcp.client import DataONEClient, as_list
 from arcticdata_mcp.config import PortalSettings
 from arcticdata_mcp.tools.apps import SEARCH_MAP_URI
-from arcticdata_mcp.tools.common import READ_ONLY, DateStr, Lat, Lon, Pid, Rows, Sort, Start, ToolContext
+from arcticdata_mcp.tools.common import (
+    READ_ONLY,
+    AuthorRole,
+    DateStr,
+    Lat,
+    Lon,
+    Pid,
+    RecordDateField,
+    Rows,
+    Sort,
+    Start,
+    ToolContext,
+)
+from arcticdata_mcp.tools.search import FIELD_FILTERS
 
 PORTAL_FORMATS = ["https://purl.dataone.org/portals-1.0.0", "https://purl.dataone.org/portals-1.1.0"]
 PORTAL_FORMAT_CLAUSE = "formatId:(" + " OR ".join(solr.phrase(f) for f in PORTAL_FORMATS) + ")"
+# Portal and collection objects are metadata too; the Arctic Data Center website leaves them out of a portal's
+# dataset list with this filter. Stored collectionQuery values don't include it.
+NOT_COLLECTIONS_FQ = "-formatId:(*dataone.org\\/collections* OR *dataone.org\\/portals*)"
 PORTAL_FIELDS = ["id", "seriesId", "label", "title", "abstract", "collectionQuery", "logo", "dateUploaded"]
 # The fields the Arctic Data Center portal list searches (NCEAS/metacatui#2953), so results match the website.
 SEARCH_FIELDS = [
@@ -321,22 +337,40 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             str | None,
             Field(description="Optional free-text query within the portal. Solr syntax (AND/OR/quotes) is allowed."),
         ] = None,
+        author: Annotated[
+            str | None, Field(description="Creator, author surname or investigator, e.g. 'Shupe'.")
+        ] = None,
+        author_role: AuthorRole = "any",
         north: Lat | None = None,
         south: Lat | None = None,
         east: Lon | None = None,
         west: Lon | None = None,
         start_date: DateStr = None,
         end_date: DateStr = None,
+        record_date_from: DateStr = None,
+        record_date_to: DateStr = None,
+        record_date_field: RecordDateField = "datePublished",
         rows: Rows = 10,
         start: Start = 0,
         sort: Sort = "relevance",
     ) -> dict[str, Any]:
         """List or search the datasets in a project portal, exactly as the portal's own rules select them
-        (access groups, hand-picked datasets, awards, authors, ...), optionally narrowed by text, a
-        bounding box (all four of north/south/east/west; footprints that intersect it) and a data
-        collection period (start_date/end_date).
+        (access groups, hand-picked datasets, awards, authors, ...), optionally narrowed by text, author,
+        a bounding box (all four of north/south/east/west; footprints that intersect it), a data collection
+        period and a record date.
 
-        Example: search_portal_datasets(portal="PerCS-Net", text="erosion", start_date="2018")
+        The portal's rules are applied as its stored collectionQuery, plus filters for current metadata records
+        that are not themselves portals or collections, as on the Arctic Data Center website.
+        Two different dates: start_date/end_date match the period the data were collected (overlap with
+        beginDate/endDate); record_date_from/record_date_to match when the record was published (default),
+        uploaded or modified. For "datasets from YEAR" meaning published that year, set record_date_from and
+        record_date_to both to YEAR; a bare start_date asks for data collected in YEAR or later.
+        The result's query field holds the exact request sent (q, fq and a ready-to-run solr_url). When more
+        matches exist than were returned, the result has next_start and a 'more' note: asked to summarize or
+        list all datasets, fetch the remaining pages first.
+
+        Example: search_portal_datasets(portal="QGreenland", author="Shupe", record_date_from="2026",
+        record_date_to="2026")
         """
         p = await index.resolve(portal)
         if not p.get("collectionQuery"):
@@ -344,8 +378,14 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         q: list[str] = []
         if text:
             q.append(text)
+        if author:
+            q.append(solr.any_field(FIELD_FILTERS["author"][author_role], author))
         q += solr.coverage_clauses(north, south, east, west, start_date, end_date)
-        res = await solr.search(client, q, rows=rows, start=start, sort=sort, extra_fq=[p["collectionQuery"]])
+        if record_date_from or record_date_to:
+            q.append(solr.date_range(record_date_field, record_date_from, record_date_to))
+        res = await solr.search(
+            client, q, rows=rows, start=start, sort=sort, extra_fq=[p["collectionQuery"], NOT_COLLECTIONS_FQ]
+        )
         return {"portal": {"label": p.get("label"), "title": p.get("title"), "portal_url": portal_url(p)}, **res}
 
     @mcp.tool(annotations=READ_ONLY, tags={"portals"})

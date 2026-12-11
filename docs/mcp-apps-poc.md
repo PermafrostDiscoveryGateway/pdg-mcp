@@ -31,7 +31,9 @@ Clients without MCP Apps support ignore the UI and get the same JSON result as b
      is enough, so no server-side data changes were needed.
    - `sendMessage` posts a user message back into the conversation.
 3. The resource declares a CSP (`resourceDomains`) allowing `cdn.jsdelivr.net` (Leaflet, ext-apps)
-   and `tile.openstreetmap.org` (map tiles). Without it the host blocks those loads and the map is blank.
+   and `server.arcgisonline.com` (Esri map tiles). Without it the host blocks those loads and the map is blank.
+   The tiles come from Esri rather than `tile.openstreetmap.org` because some hosts (LibreChat) serve views with
+   `Referrer-Policy: same-origin`, and OSM's servers answer Referer-less tile requests with an "Access blocked" image.
 
 ## Try it
 

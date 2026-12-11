@@ -40,6 +40,9 @@ from arcticdata_mcp.tools.search import FIELD_FILTERS
 
 PORTAL_FORMATS = ["https://purl.dataone.org/portals-1.0.0", "https://purl.dataone.org/portals-1.1.0"]
 PORTAL_FORMAT_CLAUSE = "formatId:(" + " OR ".join(solr.phrase(f) for f in PORTAL_FORMATS) + ")"
+# Portal and collection objects are metadata too; the Arctic Data Center website leaves them out of a portal's
+# dataset list with this filter. Stored collectionQuery values don't include it.
+NOT_COLLECTIONS_FQ = "-formatId:(*dataone.org\\/collections* OR *dataone.org\\/portals*)"
 PORTAL_FIELDS = ["id", "seriesId", "label", "title", "abstract", "collectionQuery", "logo", "dateUploaded"]
 # The fields the Arctic Data Center portal list searches (NCEAS/metacatui#2953), so results match the website.
 SEARCH_FIELDS = [
@@ -356,8 +359,8 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         a bounding box (all four of north/south/east/west; footprints that intersect it), a data collection
         period and a record date.
 
-        The portal's rules are applied as its stored collectionQuery, which already limits results to current
-        metadata records and leaves out portal and collection objects.
+        The portal's rules are applied as its stored collectionQuery, plus filters for current metadata records
+        that are not themselves portals or collections, as on the Arctic Data Center website.
         Two different dates: start_date/end_date match the period the data were collected (overlap with
         beginDate/endDate); record_date_from/record_date_to match when the record was published (default),
         uploaded or modified. For "datasets from YEAR" meaning published that year, set record_date_from and
@@ -378,7 +381,9 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         q += solr.coverage_clauses(north, south, east, west, start_date, end_date)
         if record_date_from or record_date_to:
             q.append(solr.date_range(record_date_field, record_date_from, record_date_to))
-        res = await solr.search(client, q, rows=rows, start=start, sort=sort, extra_fq=[p["collectionQuery"]])
+        res = await solr.search(
+            client, q, rows=rows, start=start, sort=sort, extra_fq=[p["collectionQuery"], NOT_COLLECTIONS_FQ]
+        )
         return {"portal": {"label": p.get("label"), "title": p.get("title"), "portal_url": portal_url(p)}, **res}
 
     @mcp.tool(annotations=READ_ONLY, tags={"portals"})

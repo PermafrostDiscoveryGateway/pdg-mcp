@@ -494,6 +494,7 @@ async def test_search_portal_datasets_applies_collection_query(client, portal_ap
     )
     params = portal_api.calls.last.request.url.params
     assert 'readPermission:"CN=percs-net"' in params.get_list("fq")
+    assert r"-formatId:(*dataone.org\/collections* OR *dataone.org\/portals*)" in params.get_list("fq")
     assert "erosion" in params["q"] and "endDate:[2018-01-01T00:00:00Z TO *]" in params["q"]
     sc = r.structured_content
     assert sc["portal"]["label"] == "PerCS-Net" and sc["numFound"] == 23

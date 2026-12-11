@@ -175,6 +175,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
             "rows": res["rows"],
             "query": res["query"],
             "results": results,
+            **solr.paging(res["numFound"], res["start"], res["rows"]),
         }
         if dropped:
             out["ambiguous"] = True

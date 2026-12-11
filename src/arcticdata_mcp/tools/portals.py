@@ -365,7 +365,9 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         beginDate/endDate); record_date_from/record_date_to match when the record was published (default),
         uploaded or modified. For "datasets from YEAR" meaning published that year, set record_date_from and
         record_date_to both to YEAR; a bare start_date asks for data collected in YEAR or later.
-        The result's query field holds the exact request sent (q, fq and a ready-to-run solr_url).
+        The result's query field holds the exact request sent (q, fq and a ready-to-run solr_url). When more
+        matches exist than were returned, the result has next_start and a 'more' note: asked to summarize or
+        list all datasets, fetch the remaining pages first.
 
         Example: search_portal_datasets(portal="QGreenland", author="Shupe", record_date_from="2026",
         record_date_to="2026")

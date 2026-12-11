@@ -181,7 +181,8 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         YEAR" meaning published that year, use record_date_field='datePublished' with record_date_from and
         record_date_to both set to YEAR; a bare start_date asks for data collected in YEAR or later. The bounding box
         needs all of north/south/east/west in WGS84 degrees and cannot cross the antimeridian. sort defaults to
-        'relevance' when a text filter is given and 'newest' otherwise. rows=0 returns only numFound.
+        'relevance' when a text filter is given and 'newest' otherwise. rows=0 returns only numFound. When
+        more matches remain, the result has next_start and a 'more' note; fetch them before summarizing 'all'.
         get_facet_counts shows valid filter values; advanced_solr_query targets a single Solr field.
         For "datasets that measure X" prefer search_by_variable, which maps X to ECSO concepts; the variable
         filter here is free text over attribute names, labels, descriptions and units.

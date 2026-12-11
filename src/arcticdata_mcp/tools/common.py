@@ -20,7 +20,15 @@ class ToolContext:
     client: DataONEClient
 
 
-Rows = Annotated[int, Field(ge=0, le=100, description="Number of results to return (max 100).")]
+Rows = Annotated[
+    int,
+    Field(
+        ge=0,
+        le=100,
+        description="Number of results to return (max 100). When the user asks for all matches, set it to cover "
+        "numFound, and page with start past 100.",
+    ),
+]
 Start = Annotated[int, Field(ge=0, description="Zero-based offset for paging through results.")]
 Sort = Annotated[
     Literal["relevance", "newest", "oldest", "published_newest", "title", "size_desc", "size_asc"],

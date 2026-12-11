@@ -514,9 +514,12 @@ async def test_search_portal_datasets_author_and_publication_year(client, portal
     assert 'originText:"Shupe"' in q and 'authorLastName:"Shupe"' in q
     assert "datePublished:[2026-01-01T00:00:00Z TO 2026-12-31T23:59:59Z]" in q
     assert "endDate" not in q
-    query = r.structured_content["query"]
+    sc = r.structured_content
+    query = sc["query"]
     assert query["q"] == q
     assert query["solr_url"] == str(request.url)
+    # The mock returns 1 of 23 matches, so the result says how to fetch the rest.
+    assert sc["next_start"] == 1 and "of 23 matches" in sc["more"] and "start=1" in sc["more"]
     await client.call_tool(
         "search_portal_datasets",
         {
@@ -544,3 +547,12 @@ async def test_find_portals_for_dataset(client, portal_api):
     r = (await client.call_tool("find_portals_for_dataset", {"pid": "doi:1"})).structured_content
     assert [p["label"] for p in r["portals"]] == ["PerCS-Net"]
     assert r["unchecked_portals"] == ["broken"]
+
+
+def test_paging_hint():
+    from arcticdata_mcp import solr
+
+    assert solr.paging(19, 0, 10)["next_start"] == 10
+    assert "11-19" not in solr.paging(19, 0, 10)["more"] and "1-10 of 19" in solr.paging(19, 0, 10)["more"]
+    assert solr.paging(19, 10, 9) == {}
+    assert solr.paging(5, 0, 0) == {}

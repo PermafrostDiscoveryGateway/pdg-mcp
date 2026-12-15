@@ -10,6 +10,7 @@ from fastmcp.exceptions import ToolError
 from mcp.client.extension import advertise
 
 from arcticdata_mcp.server import create_server
+from arcticdata_mcp.tools.portals import PORTAL_DATASET_FQ
 from arcticdata_mcp.waterdata import JsonWaterData
 
 SYSMETA = """<?xml version="1.0"?>
@@ -90,6 +91,7 @@ async def test_search_datasets_combines_filters(client, mock_api):
             "west": -166,
             "start_date": "2010",
             "record_date_from": "NOW-30DAYS",
+            "record_date_field": "dateUploaded",
             "rows": 0,
         },
     )
@@ -130,6 +132,8 @@ async def test_search_datasets_combines_filters(client, mock_api):
             ["datePublished:[2020-01-01T00:00:00Z TO *]"],
             ["dateUploaded"],
         ),
+        # Same default as search_portal_datasets.
+        ({"record_date_from": "2020"}, ["datePublished:[2020-01-01T00:00:00Z TO *]"], ["dateUploaded"]),
     ],
 )
 async def test_search_datasets_filter_fields(client, mock_api, args, expected, absent):
@@ -464,6 +468,8 @@ async def test_search_portals_lists_counts_and_flags_broken(settings, portal_api
         assert by_label["PerCS-Net"]["dataset_count"] == 23
         assert by_label["PerCS-Net"]["portal_url"] == "https://arcticdata.io/catalog/portals/PerCS-Net"
         assert by_label["broken"]["dataset_count"] is None
+        counted = next(c.request.url.params for c in portal_api.calls if c.request.url.params.get_list("facet.query"))
+        assert counted.get_list("fq") == PORTAL_DATASET_FQ
         calls = portal_api.call_count
         await c.call_tool("search_portals", {"sort": "datasets"})
         assert portal_api.call_count == calls  # served from cache
@@ -494,6 +500,8 @@ async def test_search_portal_datasets_applies_collection_query(client, portal_ap
     )
     params = portal_api.calls.last.request.url.params
     assert 'readPermission:"CN=percs-net"' in params.get_list("fq")
+    # The same filters dataset_count counts with, so numFound and dataset_count agree.
+    assert set(PORTAL_DATASET_FQ) <= set(params.get_list("fq"))
     assert r"-formatId:(*dataone.org\/collections* OR *dataone.org\/portals*)" in params.get_list("fq")
     assert "erosion" in params["q"] and "endDate:[2018-01-01T00:00:00Z TO *]" in params["q"]
     sc = r.structured_content
@@ -507,7 +515,13 @@ async def test_search_portal_datasets_applies_collection_query(client, portal_ap
 async def test_search_portal_datasets_author_and_publication_year(client, portal_api):
     r = await client.call_tool(
         "search_portal_datasets",
-        {"portal": "PerCS-Net", "author": "Shupe", "record_date_from": "2026", "record_date_to": "2026"},
+        {
+            "portal": "PerCS-Net",
+            "author": "Shupe",
+            "record_date_from": "2026",
+            "record_date_to": "2026",
+            "record_date_field": "datePublished",
+        },
     )
     request = portal_api.calls.last.request
     q = request.url.params["q"]

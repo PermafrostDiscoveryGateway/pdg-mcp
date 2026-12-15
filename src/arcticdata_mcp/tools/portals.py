@@ -25,6 +25,7 @@ from arcticdata_mcp.config import PortalSettings
 from arcticdata_mcp.tools.apps import SEARCH_MAP_URI
 from arcticdata_mcp.tools.common import (
     READ_ONLY,
+    RECORD_DATE_DEFAULT,
     AuthorRole,
     DateStr,
     Lat,
@@ -43,6 +44,9 @@ PORTAL_FORMAT_CLAUSE = "formatId:(" + " OR ".join(solr.phrase(f) for f in PORTAL
 # Portal and collection objects are metadata too; the Arctic Data Center website leaves them out of a portal's
 # dataset list with this filter. Stored collectionQuery values don't include it.
 NOT_COLLECTIONS_FQ = "-formatId:(*dataone.org\\/collections* OR *dataone.org\\/portals*)"
+# Filters search_portal_datasets applies on top of a portal's collectionQuery (solr.search adds the first two);
+# dataset counts use the same ones so dataset_count matches its numFound.
+PORTAL_DATASET_FQ = ["formatType:METADATA", "-obsoletedBy:*", NOT_COLLECTIONS_FQ]
 PORTAL_FIELDS = ["id", "seriesId", "label", "title", "abstract", "collectionQuery", "logo", "dateUploaded"]
 # The fields the Arctic Data Center portal list searches (NCEAS/metacatui#2953), so results match the website.
 SEARCH_FIELDS = [
@@ -80,6 +84,7 @@ def _batches(portals: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
 
 async def _facet_counts(client: DataONEClient, q: str, portals: list[dict[str, Any]]) -> dict[str, int | None]:
     params: list[tuple[str, Any]] = [("q", q), ("rows", 0), ("facet", "true")]
+    params += [("fq", f) for f in PORTAL_DATASET_FQ]
     params += [("facet.query", f"{{!key=p{i}}}({p['collectionQuery']})") for i, p in enumerate(portals)]
     try:
         data = await client.solr(params)
@@ -349,7 +354,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         end_date: DateStr = None,
         record_date_from: DateStr = None,
         record_date_to: DateStr = None,
-        record_date_field: RecordDateField = "datePublished",
+        record_date_field: RecordDateField = RECORD_DATE_DEFAULT,
         rows: Rows = 10,
         start: Start = 0,
         sort: Sort = "relevance",
@@ -362,15 +367,17 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         The portal's rules are applied as its stored collectionQuery, plus filters for current metadata records
         that are not themselves portals or collections, as on the Arctic Data Center website.
         Two different dates: start_date/end_date match the period the data were collected (overlap with
-        beginDate/endDate); record_date_from/record_date_to match when the record was published (default),
-        uploaded or modified. For "datasets from YEAR" meaning published that year, set record_date_from and
-        record_date_to both to YEAR; a bare start_date asks for data collected in YEAR or later.
+        beginDate/endDate); record_date_from/record_date_to match the record date named by record_date_field:
+        when it was published (the default), uploaded or modified. For "datasets from YEAR", pass
+        record_date_field='datePublished' with record_date_from and record_date_to both set to YEAR; for what's
+        new, pass record_date_field='dateUploaded' with record_date_from='NOW-30DAYS'. A bare start_date asks for
+        data collected in YEAR or later.
         The result's query field holds the exact request sent (q, fq and a ready-to-run solr_url). When more
         matches exist than were returned, the result has next_start and a 'more' note: asked to summarize or
         list all datasets, fetch the remaining pages first.
 
         Example: search_portal_datasets(portal="QGreenland", author="Shupe", record_date_from="2026",
-        record_date_to="2026")
+        record_date_to="2026", record_date_field="datePublished")
         """
         p = await index.resolve(portal)
         if not p.get("collectionQuery"):

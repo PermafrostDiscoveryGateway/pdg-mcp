@@ -14,6 +14,7 @@ from arcticdata_mcp.client import as_list
 from arcticdata_mcp.tools.apps import SEARCH_MAP_URI
 from arcticdata_mcp.tools.common import (
     READ_ONLY,
+    RECORD_DATE_DEFAULT,
     AuthorRole,
     DateStr,
     Lat,
@@ -166,7 +167,7 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         end_date: DateStr = None,
         record_date_from: DateStr = None,
         record_date_to: DateStr = None,
-        record_date_field: RecordDateField = "dateUploaded",
+        record_date_field: RecordDateField = RECORD_DATE_DEFAULT,
         rows: Rows = 10,
         start: Start = 0,
         sort: Sort | None = None,
@@ -177,11 +178,12 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
 
         Each text filter matches several Solr fields; its *_role/*_vocabulary/*_field/*_rank option narrows it
         to one. start_date/end_date match the data collection period (overlap); record_date_from/record_date_to
-        match the upload, publication or modification date ('NOW-30DAYS' shows what's new). For "datasets from
-        YEAR" meaning published that year, use record_date_field='datePublished' with record_date_from and
-        record_date_to both set to YEAR; a bare start_date asks for data collected in YEAR or later. The bounding box
-        needs all of north/south/east/west in WGS84 degrees and cannot cross the antimeridian. sort defaults to
-        'relevance' when a text filter is given and 'newest' otherwise. rows=0 returns only numFound. When
+        match the record date named by record_date_field: when it was published (the default), uploaded or
+        modified. For "datasets from YEAR", pass record_date_field='datePublished' with record_date_from and
+        record_date_to both set to YEAR; for what's new, pass record_date_field='dateUploaded' with
+        record_date_from='NOW-30DAYS'. A bare start_date asks for data collected in YEAR or later. The bounding
+        box needs all of north/south/east/west in WGS84 degrees and cannot cross the antimeridian. sort defaults
+        to 'relevance' when a text filter is given and 'newest' otherwise. rows=0 returns only numFound. When
         more matches remain, the result has next_start and a 'more' note; fetch them before summarizing 'all'.
         get_facet_counts shows valid filter values; advanced_solr_query targets a single Solr field.
         For "datasets that measure X" prefer search_by_variable, which maps X to ECSO concepts; the variable

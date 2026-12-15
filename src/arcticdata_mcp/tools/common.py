@@ -53,6 +53,13 @@ AuthorRole = Annotated[
     Field(description="Narrow author to dataset creators, author surnames only, or PIs/associated parties."),
 ]
 RecordDateField = Annotated[
-    Literal["dateUploaded", "datePublished", "dateModified"],
-    Field(description="Which record date record_date_from/record_date_to filter on."),
+    Literal["datePublished", "dateUploaded", "dateModified"],
+    Field(
+        description="Which record date record_date_from/record_date_to filter on; pass it explicitly. "
+        "datePublished (default): when the dataset was published; about 30% of records have none and are left "
+        "out. dateUploaded: when the current version was uploaded, so older datasets re-uploaded since then match "
+        "too; use it for what's new. dateModified: when the record's system metadata last changed."
+    ),
 ]
+# search_datasets and search_portal_datasets share this, so one call means the same in both.
+RECORD_DATE_DEFAULT = "datePublished"

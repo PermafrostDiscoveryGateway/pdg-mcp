@@ -18,6 +18,7 @@ from arcticdata_mcp.config import Settings
 from arcticdata_mcp.ratelimit import UserRateLimitMiddleware
 from arcticdata_mcp.tools import (
     apps,
+    compare,
     datasets,
     metadata_gaps,
     node,
@@ -43,7 +44,8 @@ Typical workflow:
 3. List its files with list_dataset_files, peek with preview_file, then fetch with download_file.
    Large files return a direct URL instead of inline bytes (see get_server_config). profile_file summarizes a
    data file (CSV/TSV or Parquet columns, GeoTIFF bands, NetCDF variables): types, missing values, ranges, units and
-   inferred spatial/temporal extent, to compare against the dataset's metadata.
+   inferred spatial/temporal extent, to compare against the dataset's metadata. compare_eml_vs_data checks a
+   whole dataset's EML against a sample of its files and lists the mismatches as suggested edits.
 Counts cover the latest version of each dataset unless latest_only=false (older versions are excluded).
 Project portals (curated collections such as PerCS-Net or the Permafrost Discovery Gateway) add a project
 layer: search_portals finds them, get_portal describes one, search_portal_datasets searches exactly the
@@ -103,7 +105,7 @@ def create_server(
     mcp.add_middleware(UserRateLimitMiddleware(settings.ratelimit))
     mcp.add_middleware(HideAppOnlyToolsMiddleware())
     ctx = ToolContext(settings=settings, client=client)
-    for module in (search, variables, metadata_gaps, datasets, objects, profile, node, portals, apps, water):
+    for module in (search, variables, metadata_gaps, datasets, objects, profile, compare, node, portals, apps, water):
         module.register(mcp, ctx)
     if settings.tools.exclude_tags:
         mcp.disable(tags=set(settings.tools.exclude_tags), components={"tool"})

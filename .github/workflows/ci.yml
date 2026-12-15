@@ -51,7 +51,7 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
       # All history, with .gitleaks.toml: gitleaks' built-in rules plus env-secret-assignment.
       - run: ./gitleaks git --redact --no-banner --verbose .
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       # .env and editor swap files, and private keys, anywhere in the tracked files.
       - run: uvx pre-commit run forbid-secret-files --all-files
       - run: uvx pre-commit run detect-private-key --all-files

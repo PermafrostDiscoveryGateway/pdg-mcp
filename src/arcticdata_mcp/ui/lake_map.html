@@ -153,8 +153,9 @@
   let reloadTimer;
   // What the drawn lakes cover, so a move inside it needs no new request. Hosts may ask the user to approve every
   // tool call a view makes (LibreChat does), so the map reloads only when the view needs lakes it does not have.
-  // bounds: in the map's own (unwrapped) coordinates; polygons: outlines, not just dots; complete: nothing was
-  // left out by the cap; zoom: the zoom the lakes were picked for; onlyDrained/onlyWithTimeseries: the filters.
+  // bounds: in the map's own (unwrapped) coordinates; polygons: outlines, not just dots; complete: the cap left
+  // out no lake of the loaded view; zoom: the zoom the lakes were picked for; onlyDrained/onlyWithTimeseries: the
+  // filters.
   let coverage = null;
   let inFlight = false; // a lakes_in_view call is waiting (perhaps on the user's approval)
   let movedDuringLoad = false;
@@ -280,14 +281,20 @@
       return;
     }
     const seq = ++requestSeq;
-    // Half a view past every edge, so small pans stay inside what was loaded.
-    const b = map.getBounds().pad(0.5);
+    // The server fills the view first, so the feature cap never thins it out, then spends what room is left on
+    // half a view past every edge (prefetch), so small pans stay inside what was loaded.
+    const view = map.getBounds();
+    const around = view.pad(0.5);
     const zoom = Math.round(map.getZoom());
     const filters = { onlyDrained: hideStable.checked, onlyWithTimeseries };
-    // Leaflet repeats the world, so bounds can run past +-180: wrap them, and send west > east when the view
+    // Leaflet repeats the world, so bounds can run past +-180: wrap them, and send west > east when a box
     // crosses the antimeridian (or the whole range when it spans a full world).
     const wrapLon = (x) => ((((x + 180) % 360) + 360) % 360) - 180;
-    const [west, east] = b.getEast() - b.getWest() >= 360 ? [-180, 180] : [wrapLon(b.getWest()), wrapLon(b.getEast())];
+    const box = (b) => ({
+      north: Math.min(90, b.getNorth()), south: Math.max(-90, b.getSouth()),
+      ...(b.getEast() - b.getWest() >= 360
+        ? { west: -180, east: 180 } : { west: wrapLon(b.getWest()), east: wrapLon(b.getEast()) }),
+    });
     status.textContent = "Loading lakes…";
     inFlight = true;
     movedDuringLoad = false;
@@ -295,8 +302,7 @@
       const res = await app.callServerTool({
         name: "lakes_in_view",
         arguments: {
-          north: Math.min(90, b.getNorth()), south: Math.max(-90, b.getSouth()),
-          east, west, zoom,
+          ...box(view), zoom, prefetch: box(around),
           only_drained: filters.onlyDrained, only_with_timeseries: filters.onlyWithTimeseries,
         },
       });
@@ -304,7 +310,12 @@
       if (res.isError) throw new Error(res.content?.[0]?.text ?? "lakes_in_view failed");
       const data = res.structuredContent;
       draw(data);
-      coverage = { bounds: b, polygons: hasPolygons, complete: data.shown >= data.numFound, zoom, ...filters };
+      // Every lake around the view was sent: moves within that box need nothing new. Otherwise only the view is
+      // covered (complete or capped, as the counts say), and the next move out of it asks again.
+      coverage = {
+        bounds: data.prefetch_complete ? around : view, polygons: hasPolygons,
+        complete: data.shown >= data.numFound, zoom, ...filters,
+      };
     } catch (e) {
       // Declined or failed: keep what is drawn. The next move that needs lakes asks again.
       if (seq === requestSeq) status.textContent = `Could not load lakes: ${e.message}`;

@@ -53,6 +53,10 @@
 
   // POINT_POLY_SWITCH_ZOOM in pmtiles_build.py: centroids below, polygons from here up.
   const POINT_POLY_SWITCH_ZOOM = 8;
+  // Longest a lakes_in_view call may wait, approval prompt included. Long, because the wait is for a person: when
+  // it runs out the SDK cancels the call, and LibreChat takes a cancelled prompt as the user's Cancel and refuses
+  // the view's later calls until it is reopened.
+  const LOAD_TIMEOUT_MS = 10 * 60 * 1000;
   // get_style_pmtiles_drainage_year: fill and outline ramps over date_break_year.
   const FILL_STOPS = [[2016, "#313695"], [2017, "#4575b4"], [2018, "#74add1"], [2019, "#abd9e9"], [2020, "#e0f3f8"],
     [2021, "#fee090"], [2022, "#fdae61"], [2023, "#f46d43"], [2024, "#d73027"], [2025, "#a50026"]];
@@ -299,15 +303,19 @@
     inFlight = true;
     movedDuringLoad = false;
     try {
+      // The host may hold the call on an approval prompt the user never answers. inFlight blocks every later
+      // load until this settles, so give up after LOAD_TIMEOUT_MS rather than the SDK's default (60 s in
+      // ext-apps 2.0.3): the rejection runs the finally below and the next move asks again.
       const res = await app.callServerTool({
         name: "lakes_in_view",
         arguments: {
           ...box(view), zoom, prefetch: box(around),
           only_drained: filters.onlyDrained, only_with_timeseries: filters.onlyWithTimeseries,
         },
-      });
+      }, { timeout: LOAD_TIMEOUT_MS });
       if (seq !== requestSeq) return;
-      if (res.isError) throw new Error(res.content?.[0]?.text ?? "lakes_in_view failed");
+      // A host that refuses the call (the user declined it) answers with an error and no text.
+      if (res.isError) throw new Error(res.content?.[0]?.text ?? "the request was declined");
       const data = res.structuredContent;
       draw(data);
       // Every lake around the view was sent: moves within that box need nothing new. Otherwise only the view is
@@ -317,8 +325,12 @@
         complete: data.shown >= data.numFound, zoom, ...filters,
       };
     } catch (e) {
-      // Declined or failed: keep what is drawn. The next move that needs lakes asks again.
-      if (seq === requestSeq) status.textContent = `Could not load lakes: ${e.message}`;
+      // Declined or failed: keep what is drawn. The next move that needs lakes asks again, but a host may refuse
+      // every later call once one was declined or timed out (LibreChat does, until the view is reopened).
+      if (seq === requestSeq) {
+        status.textContent = `Could not load lakes: ${e.message}. If moving the map loads nothing, close and ` +
+          "reopen it.";
+      }
     } finally {
       inFlight = false;
     }

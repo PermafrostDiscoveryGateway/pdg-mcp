@@ -17,7 +17,7 @@ from fastmcp.apps import AppConfig
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import ToolResult
 from mcp.types import TextContent, ToolAnnotations
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from arcticdata_mcp.tools.apps import LAKE_MAP_URI, LAKE_TIMESERIES_URI
 from arcticdata_mcp.tools.common import ToolContext
@@ -50,6 +50,15 @@ def _summary(dates: list[str], water: list[float | None]) -> dict[str, Any]:
         "max": {"date": max(obs, key=lambda o: o[1])[0], "water_ha": max(values)},
         "mean_water_ha": round(sum(values) / len(values), 3),
     }
+
+
+class Box(BaseModel):
+    """A bounding box in WGS84; west > east crosses 180 degrees."""
+
+    north: float = Field(ge=-90, le=90)
+    south: float = Field(ge=-90, le=90)
+    east: float = Field(ge=-180, le=180)
+    west: float = Field(ge=-180, le=180)
 
 
 def _map_view(r: LakeResult) -> dict[str, Any]:
@@ -140,19 +149,45 @@ def register(mcp: FastMCP, ctx: ToolContext) -> None:
         zoom: Annotated[int, Field(ge=0, le=22, description="The map's zoom level; picks dots or polygons.")],
         only_drained: bool = False,
         only_with_timeseries: bool = False,
+        prefetch: Annotated[
+            Box | None,
+            Field(
+                description="A larger box around the view to fill with the room the view leaves under the cap, "
+                "so small pans need no new request."
+            ),
+        ] = None,
     ) -> ToolResult:
-        """The lake map's pan/zoom reload: lakes in the current view, for the map only (hidden from the model)."""
-        if south > north:
+        """The lake map's pan/zoom reload: lakes in the current view, for the map only (hidden from the model).
+
+        The view is filled first, so the cap never thins it out; lakes around it (``prefetch``) fill what room is
+        left. The counts are the view's. ``prefetch_complete`` says whether every lake in the prefetch box was sent,
+        so the map knows how far it can move before it needs to ask again.
+        """
+        if south > north or (prefetch is not None and prefetch.south > prefetch.north):
             raise ToolError("south must be <= north.")
-        r = data.search(
-            bbox=(west, south, east, north),
-            only_drained=only_drained,
-            only_with_timeseries=only_with_timeseries,
-            limit=0,
-            offset=0,
-            zoom=zoom,
-        )
+
+        def search(w: float, s: float, e: float, n: float) -> LakeResult:
+            return data.search(
+                bbox=(w, s, e, n),
+                only_drained=only_drained,
+                only_with_timeseries=only_with_timeseries,
+                limit=0,
+                offset=0,
+                zoom=zoom,
+            )
+
+        r = search(west, south, east, north)
+        # Counts, "shown" and the note describe the view itself.
         view = _map_view(r)
+        if prefetch is not None:
+            around = search(prefetch.west, prefetch.south, prefetch.east, prefetch.north)
+            cap = MAX_POLYGONS if r.geometry == "polygon" else MAX_POINTS
+            # Both lists are in rank order, and the top of the prefetch box's list holds the top-ranked lakes
+            # around the view, so its lakes outside the view, in order, are the right ones to fill with.
+            in_view = {f["properties"]["id_geohash"] for f in r.features}
+            margin = [f for f in around.features if f["properties"]["id_geohash"] not in in_view]
+            view["geojson"]["features"] = r.features + margin[: cap - len(r.features)]
+            view["prefetch_complete"] = around.num_found <= cap
         return ToolResult(
             content=_text({k: view[k] for k in ("numFound", "drained", "shown")}), structured_content=view
         )

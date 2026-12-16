@@ -14,12 +14,13 @@ LAKE_MAP_URI = "ui://water/lake-map.html"
 LAKE_TIMESERIES_URI = "ui://water/lake-timeseries.html"
 
 # Origins the sandboxed iframes may load scripts, styles and map tiles from.
-SEARCH_MAP_CSP = ResourceCSP(resource_domains=["https://cdn.jsdelivr.net", "https://tile.openstreetmap.org"])
+SEARCH_MAP_CSP = ResourceCSP(
+    resource_domains=["https://cdn.jsdelivr.net", "https://server.arcgisonline.com"]  # Esri Light Gray Canvas
+)
 LAKE_MAP_CSP = ResourceCSP(
     resource_domains=[
         "https://cdn.jsdelivr.net",
-        "https://server.arcgisonline.com",  # ESRI World Imagery
-        "https://*.basemaps.cartocdn.com",  # Dark Matter
+        "https://server.arcgisonline.com",  # Esri World Imagery, Dark Gray Canvas
         "https://maps.awi.de",  # TCVIS WMS
     ]
 )

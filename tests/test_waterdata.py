@@ -190,6 +190,40 @@ async def test_lakes_in_view_is_app_only_and_returns_the_map_payload(parquet_dir
         assert all("date_break_year" in f["properties"] for f in drained["geojson"]["features"])
 
 
+async def test_lakes_in_view_fills_the_view_first_then_the_prefetch_box(parquet_dir, json_data, monkeypatch):
+    settings = Settings()
+    settings.water.data_dir = str(parquet_dir)
+    view = {"west": NARROW[0], "south": NARROW[1], "east": NARROW[2], "north": NARROW[3]}
+    around = {"west": WIDE[0], "south": WIDE[1], "east": WIDE[2], "north": WIDE[3]}
+    args = {**view, "zoom": 4, "prefetch": around}  # zoom 4: dots, capped at MAX_POINTS
+    search = {**SEARCH, "zoom": 4}
+    in_view = [f["properties"]["id_geohash"] for f in json_data.search(**{**search, "bbox": NARROW}).features]
+    ranked_around = [f["properties"]["id_geohash"] for f in json_data.search(**{**search, "bbox": WIDE}).features]
+    assert 0 < len(in_view) < len(ranked_around) == 121
+    ids = lambda sc: [f["properties"]["id_geohash"] for f in sc["geojson"]["features"]]  # noqa: E731
+
+    async with Client(create_server(settings, require_auth=False)) as c:
+        # Under the cap: every lake in the box is sent, and the counts are the view's.
+        sc = (await c.call_tool("lakes_in_view", args)).structured_content
+        assert sc["prefetch_complete"] is True
+        assert (sc["numFound"], sc["shown"]) == (len(in_view), len(in_view))
+        assert sorted(ids(sc)) == sorted(ranked_around)
+
+        # Capped: the whole view first, then the top-ranked lakes around it in the room left.
+        cap = len(in_view) + 5
+        monkeypatch.setattr(waterdata, "MAX_POINTS", cap)
+        monkeypatch.setattr("arcticdata_mcp.tools.water.MAX_POINTS", cap)
+        sc = (await c.call_tool("lakes_in_view", args)).structured_content
+        assert sc["prefetch_complete"] is False and sc["shown"] == len(in_view) and sc["map_note"] is None
+        assert ids(sc) == in_view + [i for i in ranked_around if i not in in_view][:5]
+
+        # A view denser than the cap: the view's own top lakes only, nothing spent around it.
+        monkeypatch.setattr(waterdata, "MAX_POINTS", 2)
+        monkeypatch.setattr("arcticdata_mcp.tools.water.MAX_POINTS", 2)
+        sc = (await c.call_tool("lakes_in_view", args)).structured_content
+        assert ids(sc) == in_view[:2] and sc["shown"] == 2 and "top 2" in sc["map_note"]
+
+
 async def test_lakes_in_view_rejects_inverted_box(parquet_dir):
     settings = Settings()
     settings.water.data_dir = str(parquet_dir)

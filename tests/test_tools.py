@@ -10,6 +10,7 @@ from fastmcp.exceptions import ToolError
 from mcp.client.extension import advertise
 
 from arcticdata_mcp.server import create_server
+from arcticdata_mcp.tools.portals import PORTAL_DATASET_FQ
 from arcticdata_mcp.waterdata import JsonWaterData
 
 SYSMETA = """<?xml version="1.0"?>
@@ -91,6 +92,7 @@ async def test_search_datasets_combines_filters(client, mock_api):
             "west": -166,
             "start_date": "2010",
             "record_date_from": "NOW-30DAYS",
+            "record_date_field": "dateUploaded",
             "rows": 0,
         },
     )
@@ -131,6 +133,8 @@ async def test_search_datasets_combines_filters(client, mock_api):
             ["datePublished:[2020-01-01T00:00:00Z TO *]"],
             ["dateUploaded"],
         ),
+        # Same default as search_portal_datasets.
+        ({"record_date_from": "2020"}, ["datePublished:[2020-01-01T00:00:00Z TO *]"], ["dateUploaded"]),
     ],
 )
 async def test_search_datasets_filter_fields(client, mock_api, args, expected, absent):
@@ -465,6 +469,8 @@ async def test_search_portals_lists_counts_and_flags_broken(settings, portal_api
         assert by_label["PerCS-Net"]["dataset_count"] == 23
         assert by_label["PerCS-Net"]["portal_url"] == "https://arcticdata.io/catalog/portals/PerCS-Net"
         assert by_label["broken"]["dataset_count"] is None
+        counted = next(c.request.url.params for c in portal_api.calls if c.request.url.params.get_list("facet.query"))
+        assert counted.get_list("fq") == PORTAL_DATASET_FQ
         calls = portal_api.call_count
         await c.call_tool("search_portals", {"sort": "datasets"})
         assert portal_api.call_count == calls  # served from cache
@@ -495,6 +501,9 @@ async def test_search_portal_datasets_applies_collection_query(client, portal_ap
     )
     params = portal_api.calls.last.request.url.params
     assert 'readPermission:"CN=percs-net"' in params.get_list("fq")
+    # The same filters dataset_count counts with, so numFound and dataset_count agree.
+    assert set(PORTAL_DATASET_FQ) <= set(params.get_list("fq"))
+    assert r"-formatId:(*dataone.org\/collections* OR *dataone.org\/portals*)" in params.get_list("fq")
     assert "erosion" in params["q"] and "endDate:[2018-01-01T00:00:00Z TO *]" in params["q"]
     sc = r.structured_content
     assert sc["portal"]["label"] == "PerCS-Net" and sc["numFound"] == 23
@@ -504,7 +513,61 @@ async def test_search_portal_datasets_applies_collection_query(client, portal_ap
         await client.call_tool("search_portal_datasets", {"portal": "nope"})
 
 
+async def test_search_portal_datasets_author_and_publication_year(client, portal_api):
+    r = await client.call_tool(
+        "search_portal_datasets",
+        {
+            "portal": "PerCS-Net",
+            "author": "Shupe",
+            "record_date_from": "2026",
+            "record_date_to": "2026",
+            "record_date_field": "datePublished",
+        },
+    )
+    request = portal_api.calls.last.request
+    q = request.url.params["q"]
+    assert 'originText:"Shupe"' in q and 'authorLastName:"Shupe"' in q
+    assert "datePublished:[2026-01-01T00:00:00Z TO 2026-12-31T23:59:59Z]" in q
+    assert "endDate" not in q
+    sc = r.structured_content
+    query = sc["query"]
+    assert query["q"] == q
+    assert query["solr_url"] == str(request.url)
+    # The mock returns 1 of 23 matches, so the result says how to fetch the rest.
+    assert sc["next_start"] == 1 and "of 23 matches" in sc["more"] and "start=1" in sc["more"]
+    await client.call_tool(
+        "search_portal_datasets",
+        {
+            "portal": "PerCS-Net",
+            "author": "Shupe",
+            "author_role": "last_name",
+            "record_date_field": "dateUploaded",
+            "record_date_from": "2020",
+        },
+    )
+    q = portal_api.calls.last.request.url.params["q"]
+    assert 'authorLastName:"Shupe"' in q and "originText" not in q
+    assert "dateUploaded:[2020-01-01T00:00:00Z TO *]" in q
+
+
+async def test_advanced_solr_query_echoes_request(client, mock_api):
+    route = mock_api.get(f"{MN}/query/solr/").mock(return_value=httpx.Response(200, json=solr_json([])))
+    r = await client.call_tool("advanced_solr_query", {"q": "text:Shupe", "fq": ["formatType:METADATA"]})
+    query = r.structured_content["query"]
+    assert query["q"] == "text:Shupe" and query["fq"] == ["formatType:METADATA"]
+    assert query["solr_url"] == str(route.calls.last.request.url)
+
+
 async def test_find_portals_for_dataset(client, portal_api):
     r = (await client.call_tool("find_portals_for_dataset", {"pid": "doi:1"})).structured_content
     assert [p["label"] for p in r["portals"]] == ["PerCS-Net"]
     assert r["unchecked_portals"] == ["broken"]
+
+
+def test_paging_hint():
+    from arcticdata_mcp import solr
+
+    assert solr.paging(19, 0, 10)["next_start"] == 10
+    assert "11-19" not in solr.paging(19, 0, 10)["more"] and "1-10 of 19" in solr.paging(19, 0, 10)["more"]
+    assert solr.paging(19, 10, 9) == {}
+    assert solr.paging(5, 0, 0) == {}

@@ -228,6 +228,20 @@ def summarize(doc: dict[str, Any], client: DataONEClient) -> dict[str, Any]:
     return out
 
 
+def paging(num_found: int, start: int, returned: int) -> dict[str, Any]:
+    """``{next_start, more}`` when matches remain past this page, so an agent doesn't summarize one page as all."""
+    end = start + returned
+    if returned == 0 or num_found <= end:
+        return {}
+    return {
+        "next_start": end,
+        "more": (
+            f"Showing {start + 1}-{end} of {num_found} matches. Before summarizing or counting all of them, "
+            f"fetch the rest: call again with start={end} (rows up to {MAX_ROWS})."
+        ),
+    }
+
+
 async def search(
     client: DataONEClient,
     q: str | list[str],
@@ -243,6 +257,9 @@ async def search(
     raw: bool = False,
 ) -> dict[str, Any]:
     """Run a search and return ``{numFound, latest_only, start, rows, query, results}``.
+
+    ``query`` is the exact request sent: its ``q`` and ``fq`` and the full ``solr_url``, so an agent asked how it
+    searched can quote it instead of reconstructing it.
 
     ``latest_only`` is echoed so callers can tell whether ``numFound`` counts only current versions.
     ``facet_queries`` maps a key to a Solr query; the same request then also returns ``facet_queries``, how many of
@@ -277,9 +294,10 @@ async def search(
         "latest_only": latest_only,
         "start": resp.get("start", 0),
         "rows": len(docs),
-        "query": {"q": query, "fq": fq},
+        "query": {"q": query, "fq": fq, "solr_url": client.solr_url(params)},
         "results": docs if raw else [summarize(d, client) for d in docs],
     }
+    out.update(paging(out["numFound"], out["start"], len(docs)))
     if facet_queries:
         out["facet_queries"] = data.get("facet_counts", {}).get("facet_queries", {})
     return out

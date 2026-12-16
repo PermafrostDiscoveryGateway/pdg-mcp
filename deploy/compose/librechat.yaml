@@ -80,7 +80,8 @@ modelSpecs:
       preset:
         endpoint: "Lumen"
         model: "gemma-4-31b-it"
-        promptPrefix: "You help researchers find and use Arctic data. Use the PDG Arctic Data Center tools to search for datasets, read their metadata and files, and cite them. Don't invent datasets or identifiers; if a search finds nothing, say so."
+        # LibreChat fills in {{current_date}} per request; without it models assume their training year.
+        promptPrefix: "Today is {{current_date}}. You help researchers find and use Arctic data. Use the PDG Arctic Data Center tools to search for datasets, read their metadata and files, and cite them. Don't invent datasets or identifiers; if a search finds nothing, say so. When asked to explain, show, justify or reproduce a search (how you searched, which query ran, why it found what it did), quote the query field of that tool result verbatim (q, fq and solr_url) instead of retyping it from memory, and explain only what the tool descriptions and results state; if you don't know why the tool behaves a certain way, say so."
 
 mcpServers:
   pdg:

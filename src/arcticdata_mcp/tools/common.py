@@ -31,7 +31,7 @@ Rows = Annotated[
 ]
 Start = Annotated[int, Field(ge=0, description="Zero-based offset for paging through results.")]
 Sort = Annotated[
-    Literal["relevance", "newest", "oldest", "published_newest", "title", "size_desc", "size_asc"],
+    Literal["relevance", "newest", "oldest", "title", "size_desc", "size_asc"],
     Field(description="Result ordering."),
 ]
 LatestOnly = Annotated[

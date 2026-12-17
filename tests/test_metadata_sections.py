@@ -126,7 +126,8 @@ def test_referenced_citation_is_followed():
       <additionalMetadata><citation id="cit1" system="x"><title>Paper</title><pubDate>2019</pubDate></citation>
       </additionalMetadata></eml>""")
     assert m.text == "As in [citation 1]."
-    assert m.elements["citations"] == [{"ref": "citation 1", "title": "Paper", "pubDate": "2019"}]
+    # The id is kept (Markdown cites by it); system, which only qualifies the id, is not.
+    assert m.elements["citations"] == [{"ref": "citation 1", "id": "cit1", "title": "Paper", "pubDate": "2019"}]
 
 
 def test_protocol_is_copied_whole():

@@ -53,6 +53,10 @@
 
   // POINT_POLY_SWITCH_ZOOM in pmtiles_build.py: centroids below, polygons from here up.
   const POINT_POLY_SWITCH_ZOOM = 8;
+  // Longest a lakes_in_view call may wait, approval prompt included. Long, because the wait is for a person: when
+  // it runs out the SDK cancels the call, and LibreChat takes a cancelled prompt as the user's Cancel and refuses
+  // the view's later calls until it is reopened.
+  const LOAD_TIMEOUT_MS = 10 * 60 * 1000;
   // get_style_pmtiles_drainage_year: fill and outline ramps over date_break_year.
   const FILL_STOPS = [[2016, "#313695"], [2017, "#4575b4"], [2018, "#74add1"], [2019, "#abd9e9"], [2020, "#e0f3f8"],
     [2021, "#fee090"], [2022, "#fdae61"], [2023, "#f46d43"], [2024, "#d73027"], [2025, "#a50026"]];
@@ -97,10 +101,12 @@
     Object.entries(ALIASES).filter(([k]) => p[k] !== undefined)
       .map(([k, label]) => `<b>${label}:</b> ${esc(fmt(k, p[k]))}`).join("<br>");
 
-  // Base layers of the drainage_year map: Dark Matter, TCVIS, ESRI World Imagery (last added = shown).
-  const darkMatter = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-    subdomains: "abcd", maxZoom: 19, attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-  });
+  // Base layers of the drainage_year map: Esri Dark Gray Canvas, TCVIS, Esri World Imagery (last added = shown).
+  // Esri rather than CARTO: CARTO's dark_all tiles now answer with an "API key required" image.
+  const darkGray = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 16, attribution: "Esri, HERE, Garmin, &copy; OpenStreetMap contributors" },
+  );
   const tcvis = L.tileLayer.wms("https://maps.awi.de/services/common/permafrost/ows", {
     layers: "tcvis", styles: "composite", format: "image/png", transparent: true,
     attribution: "TCVIS Landsat Trends 2005-2024 (AWI)",
@@ -109,10 +115,18 @@
     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     { maxZoom: 19, attribution: "Imagery &copy; Esri" },
   );
-  const map = L.map("map", { layers: [esri] }).setView([66.5, -163], 8);
+  const map = L.map("map", { layers: [esri], worldCopyJump: true }).setView([66.5, -163], 8);
+  // Hosts may lay the frame out hidden or at zero size first (LibreChat does): fitBounds would compute against a
+  // 0x0 map and zoom all the way in. Re-measure when the size changes, and hold the first result until it is real.
+  const hasSize = () => { const s = map.getSize(); return s.x >= 50 && s.y >= 50; };
+  let pendingResult = null;
+  new ResizeObserver(() => {
+    map.invalidateSize({ pan: false });
+    if (pendingResult && hasSize()) showFirstResult();
+  }).observe(document.getElementById("map"));
   L.control.layers({
     "ESRI World Imagery": esri,
-    "Dark Matter (CartoDB)": darkMatter,
+    "Esri Dark Gray Canvas": darkGray,
     "TCVIS Landsat Trends 2005-2024 (AWI)": tcvis,
   }, null, { collapsed: true }).addTo(map);
 
@@ -135,6 +149,20 @@
   const status = document.getElementById("status");
   const hideStable = document.getElementById("hide-stable");
   let features = [];
+  let hasPolygons = false;
+  let onlyWithTimeseries = false;
+  let loaded = false;  // true once a tool result is drawn; before that, map moves are not reloads
+  let fitting = false; // true while the map moves to the result's own bounds
+  let requestSeq = 0;
+  let reloadTimer;
+  // What the drawn lakes cover, so a move inside it needs no new request. Hosts may ask the user to approve every
+  // tool call a view makes (LibreChat does), so the map reloads only when the view needs lakes it does not have.
+  // bounds: in the map's own (unwrapped) coordinates; polygons: outlines, not just dots; complete: the cap left
+  // out no lake of the loaded view; zoom: the zoom the lakes were picked for; onlyDrained/onlyWithTimeseries: the
+  // filters.
+  let coverage = null;
+  let inFlight = false; // a lakes_in_view call is waiting (perhaps on the user's approval)
+  let movedDuringLoad = false;
 
   function selectLake(p) {
     app.sendMessage({
@@ -176,57 +204,211 @@
       weight: hidden ? 0 : 0.6, opacity: 1 };
   }
 
+  // Leaflet repeats the base map across world copies but draws vector layers only where their coordinates are,
+  // so a view in another copy (e.g. across the Bering Strait) would show no lakes. Draw each lake once per copy
+  // the view overlaps: offsets of 360 degrees longitude.
+  function worldOffsets() {
+    const b = map.getBounds();
+    const out = [];
+    for (let k = -3; k <= 3; k++) if (b.getEast() >= -180 + 360 * k && b.getWest() <= 180 + 360 * k) out.push(360 * k);
+    return out.length ? out : [0];
+  }
+  const shift = (c, d) => (typeof c[0] === "number" ? [c[0] + d, c[1]] : c.map((x) => shift(x, d)));
+
   function render() {
     polygons.clearLayers();
     points.clearLayers();
+    const offsets = worldOffsets();
     for (const f of features) {
       const p = f.properties;
       if (hideStable.checked && !isDrained(p)) continue;
-      const poly = L.geoJSON(f, { style: () => polygonStyle(p) });
-      bind(poly, p, true);
-      polygons.addLayer(poly);
-      // Below the switch zoom the dashboard draws centroids, colored like the polygon fill.
-      const dot = L.circleMarker(poly.getBounds().getCenter(), {
-        radius: isDrained(p) ? 5 : 3,
-        fillColor: isDrained(p) ? ramp(FILL_STOPS, p.date_break_year) : STABLE_LINE,
-        fillOpacity: isDrained(p) ? 0.9 : 0.5,
-        color: isDrained(p) ? ramp(LINE_STOPS, p.date_break_year) : STABLE_LINE,
-        weight: 1,
-      });
-      bind(dot, p, false);
-      points.addLayer(dot);
+      for (const d of offsets) {
+        // Zoomed-out results carry centroids only (geometry "point"); zoomed-in ones carry polygons as well.
+        let center;
+        if (f.geometry.type === "Point") {
+          center = L.latLng(f.geometry.coordinates[1], f.geometry.coordinates[0] + d);
+        } else {
+          const geometry = { ...f.geometry, coordinates: shift(f.geometry.coordinates, d) };
+          const poly = L.geoJSON({ ...f, geometry }, { style: () => polygonStyle(p) });
+          bind(poly, p, true);
+          polygons.addLayer(poly);
+          center = poly.getBounds().getCenter();
+        }
+        // Below the switch zoom the dashboard draws centroids, colored like the polygon fill.
+        const dot = L.circleMarker(center, {
+          radius: isDrained(p) ? 5 : 3,
+          fillColor: isDrained(p) ? ramp(FILL_STOPS, p.date_break_year) : STABLE_LINE,
+          fillOpacity: isDrained(p) ? 0.9 : 0.5,
+          color: isDrained(p) ? ramp(LINE_STOPS, p.date_break_year) : STABLE_LINE,
+          weight: 1,
+        });
+        bind(dot, p, false);
+        points.addLayer(dot);
+      }
     }
     updateZoomLayers();
   }
 
+  function showStatus(data) {
+    status.textContent = `${data.shown} of ${data.numFound} lakes shown · ${data.drained} drained` +
+      (data.map_note ? ` · ${data.map_note}` : "");
+  }
+
+  function draw(data) {
+    features = data?.geojson?.features ?? [];
+    hasPolygons = data?.geometry === "polygon";
+    render();
+    showStatus(data);
+  }
+
+  // Whether the current view needs lakes the drawn ones do not cover.
+  function needsReload() {
+    const c = coverage;
+    if (!c) return true;
+    if (c.onlyDrained && !hideStable.checked) return true; // stable lakes were never loaded
+    if (c.onlyWithTimeseries !== onlyWithTimeseries) return true;
+    // The view may sit in another world copy of the same place (worldCopyJump moves it by 360 degrees).
+    const v = map.getBounds();
+    const inside = [0, 360, -360].some((d) => c.bounds.contains(L.latLngBounds(
+      [v.getSouth(), v.getWest() + d], [v.getNorth(), v.getEast() + d])));
+    if (!inside) return true;
+    if (!c.polygons && map.getZoom() >= POINT_POLY_SWITCH_ZOOM) return true; // outlines needed, dots loaded
+    // A capped load holds the top lakes of its area; zooming in should show more of them.
+    if (!c.complete && Math.round(map.getZoom()) > c.zoom) return true;
+    return false;
+  }
+
+  // Panning or zooming loads the lakes around the new view through the app-only lakes_in_view tool.
+  async function reload() {
+    if (inFlight) {
+      movedDuringLoad = true; // one request (and one approval prompt) at a time; re-check when it settles
+      return;
+    }
+    const seq = ++requestSeq;
+    // The server fills the view first, so the feature cap never thins it out, then spends what room is left on
+    // half a view past every edge (prefetch), so small pans stay inside what was loaded.
+    const view = map.getBounds();
+    const around = view.pad(0.5);
+    const zoom = Math.round(map.getZoom());
+    const filters = { onlyDrained: hideStable.checked, onlyWithTimeseries };
+    // Leaflet repeats the world, so bounds can run past +-180: wrap them, and send west > east when a box
+    // crosses the antimeridian (or the whole range when it spans a full world).
+    const wrapLon = (x) => ((((x + 180) % 360) + 360) % 360) - 180;
+    const box = (b) => ({
+      north: Math.min(90, b.getNorth()), south: Math.max(-90, b.getSouth()),
+      ...(b.getEast() - b.getWest() >= 360
+        ? { west: -180, east: 180 } : { west: wrapLon(b.getWest()), east: wrapLon(b.getEast()) }),
+    });
+    status.textContent = "Loading lakes…";
+    inFlight = true;
+    movedDuringLoad = false;
+    try {
+      // The host may hold the call on an approval prompt the user never answers. inFlight blocks every later
+      // load until this settles, so give up after LOAD_TIMEOUT_MS rather than the SDK's default (60 s in
+      // ext-apps 2.0.3): the rejection runs the finally below and the next move asks again.
+      const res = await app.callServerTool({
+        name: "lakes_in_view",
+        arguments: {
+          ...box(view), zoom, prefetch: box(around),
+          only_drained: filters.onlyDrained, only_with_timeseries: filters.onlyWithTimeseries,
+        },
+      }, { timeout: LOAD_TIMEOUT_MS });
+      if (seq !== requestSeq) return;
+      // A host that refuses the call (the user declined it) answers with an error and no text.
+      if (res.isError) throw new Error(res.content?.[0]?.text ?? "the request was declined");
+      const data = res.structuredContent;
+      draw(data);
+      // Every lake around the view was sent: moves within that box need nothing new. Otherwise only the view is
+      // covered (complete or capped, as the counts say), and the next move out of it asks again.
+      coverage = {
+        bounds: data.prefetch_complete ? around : view, polygons: hasPolygons,
+        complete: data.shown >= data.numFound, zoom, ...filters,
+      };
+    } catch (e) {
+      // Declined or failed: keep what is drawn. The next move that needs lakes asks again, but a host may refuse
+      // every later call once one was declined or timed out (LibreChat does, until the view is reopened).
+      if (seq === requestSeq) {
+        status.textContent = `Could not load lakes: ${e.message}. If moving the map loads nothing, close and ` +
+          "reopen it.";
+      }
+    } finally {
+      inFlight = false;
+    }
+    if (movedDuringLoad) scheduleReload();
+  }
+  function scheduleReload() {
+    if (!loaded || fitting || pendingResult || !hasSize()) return;
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => { if (needsReload()) reload(); }, 300);
+  }
+  map.on("moveend", scheduleReload);
+
   function updateZoomLayers() {
-    const usePolygons = map.getZoom() >= POINT_POLY_SWITCH_ZOOM;
+    const usePolygons = hasPolygons && map.getZoom() >= POINT_POLY_SWITCH_ZOOM;
     (usePolygons ? polygons : points).addTo(map);
     map.removeLayer(usePolygons ? points : polygons);
   }
   map.on("zoomend", updateZoomLayers);
-  hideStable.onchange = render;
+  // Lakes are ranked drained-first, so hiding stable lakes from a loaded set leaves exactly what a drained-only
+  // request would return: only showing them again needs a reload, and only if they were never loaded.
+  hideStable.onchange = () => (loaded && needsReload() ? reload() : render());
 
   // Draw the requested bounding box, if the model passed one.
+  let toolArgs = null;
   app.ontoolinput = ({ arguments: a }) => {
+    toolArgs = a ?? null;
     if (a?.only_drained) hideStable.checked = true;
+    onlyWithTimeseries = !!a?.only_with_timeseries;
     if (a && a.north != null && a.south != null && a.east != null && a.west != null) {
-      L.rectangle([[a.south, a.west], [a.north, a.east]], { color: "#fff", dashArray: "4", weight: 1, fill: false })
+      // west > east crosses 180 degrees: draw the box eastward across it, not the long way round.
+      const east = a.west > a.east ? a.east + 360 : a.east;
+      L.rectangle([[a.south, a.west], [a.north, east]], { color: "#fff", dashArray: "4", weight: 1, fill: false })
         .addTo(bboxLayer);
     }
   };
 
   app.ontoolresult = ({ structuredContent: data }) => {
-    features = data?.geojson?.features ?? [];
-    if (!features.length) {
+    pendingResult = data;
+    map.invalidateSize({ pan: false });
+    if (hasSize()) showFirstResult();
+  };
+
+  function showFirstResult() {
+    const data = pendingResult;
+    pendingResult = null;
+    const first = data?.geojson?.features ?? [];
+    loaded = true; // later pans and zooms reload through lakes_in_view, even after an empty first result
+    if (!first.length) {
       status.textContent = "No lakes in the tool result.";
       return;
     }
-    render();
-    status.textContent = `${data.returned} of ${data.numFound} lakes · ${data.drained} drained`;
-    const bounds = L.geoJSON({ type: "FeatureCollection", features }).getBounds();
-    map.fitBounds(bounds, { padding: [10, 10] });
-  };
+    // Fit the first result, then draw it for that view. The moveend the fit fires is not a reload; later moves
+    // reload through lakes_in_view.
+    fitting = true;
+    const boundsOf = (fs) => L.geoJSON({ type: "FeatureCollection", features: fs }).getBounds();
+    let fit = boundsOf(first);
+    // Lakes on both sides of 180 degrees (a box with west > east): fit them across the antimeridian instead.
+    const across = boundsOf(first.map((f) => (L.geoJSON(f).getBounds().getEast() < 0
+      ? { ...f, geometry: { ...f.geometry, coordinates: shift(f.geometry.coordinates, 360) } } : f)));
+    if (across.getEast() - across.getWest() < fit.getEast() - fit.getWest()) fit = across;
+    // A result of dots stops short of the zoom that needs outlines, so it opens without a request to approve.
+    const maxZoom = data.geometry === "polygon" ? 12 : POINT_POLY_SWITCH_ZOOM - 1;
+    map.fitBounds(fit, { padding: [10, 10], maxZoom, animate: false }); // fires moveend synchronously
+    fitting = false;
+    draw(data);
+    // The tool result covers the box the model asked for (the whole layer without one), at the fitted zoom. The
+    // fitted view counts as covered too, though its padding may run past the box: asking to reload the moment
+    // the result arrives would only add an approval prompt for a margin.
+    const a = toolArgs;
+    const box = a && a.north != null && a.south != null && a.east != null && a.west != null
+      ? L.latLngBounds([a.south, a.west], [a.north, a.west > a.east ? a.east + 360 : a.east])
+      : L.latLngBounds([-90, -540], [90, 540]);
+    coverage = {
+      bounds: box.extend(map.getBounds()), polygons: hasPolygons, complete: data.shown >= data.numFound,
+      zoom: Math.round(map.getZoom()), onlyDrained: !!a?.only_drained, onlyWithTimeseries,
+    };
+    if (needsReload()) reload();
+  }
 
   await app.connect();
 </script>

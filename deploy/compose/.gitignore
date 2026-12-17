@@ -1,0 +1,5 @@
+# Editor swap files (may contain .env secrets) and the exported local CA.
+*.swp
+*.swo
+*~
+caddy-root.crt

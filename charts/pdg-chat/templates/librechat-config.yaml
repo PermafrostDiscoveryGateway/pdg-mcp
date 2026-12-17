@@ -1,0 +1,8 @@
+# librechat.yaml for the upstream chart (librechat.librechat.existingConfigYaml)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pdg-chat-librechat-yaml
+data:
+  librechat.yaml: |
+    {{- tpl (.Files.Get "files/librechat.yaml") . | nindent 4 }}
